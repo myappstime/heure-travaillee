@@ -1,0 +1,303 @@
+import { createClient } from './vendor/supabase.js';
+import { SUPABASE_KEY, SUPABASE_URL } from './supabase-public.js';
+import { readCache } from './work-data.js';
+import { startSync } from './sync.js';
+import { startSupport } from './support.js';
+
+const el = id => document.getElementById(id);
+const work = window.htWork;
+const redirectTo = new URL('./', location.href).href;
+const recoveryKey = 'ht-password-recovery';
+const link = new URL(location.href);
+const returnedFromEmail = link.searchParams.has('code') || link.searchParams.has('error')
+  || link.hash.includes('error_code=');
+
+const client = createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: { flowType: 'pkce', storageKey: 'ht-auth-v1' },
+  global: {
+    fetch: async (url, options) => {
+      const controller = new AbortController();
+      const cancel = () => controller.abort();
+      options?.signal?.addEventListener('abort', cancel, { once: true });
+      if (options?.signal?.aborted) cancel();
+      const timer = setTimeout(cancel, 25000);
+      try {
+        return await fetch(url, { ...options, signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+        options?.signal?.removeEventListener('abort', cancel);
+      }
+    }
+  }
+});
+
+const modes = {
+  login: ['Connexion', 'Se connecter'],
+  signup: ['Créer un compte', 'S’inscrire'],
+  forgot: ['Mot de passe oublié', 'Envoyer le lien'],
+  recovery: ['Nouveau mot de passe', 'Enregistrer le mot de passe'],
+  suspended: ['Compte suspendu', ''],
+  unavailable: ['Connexion au compte', '']
+};
+
+let mode = 'login', active, identity, loginNotice, entering, generation = 0, logoutInProgress = false;
+let emailAction, admin, support, checkingAccess;
+const notify = message => { el('authNotice').textContent = message; };
+
+function authMode(next, message = '') {
+  mode = next;
+  const [title, submit] = modes[mode];
+  const canSubmit = !!submit;
+  el('authTitle').textContent = title;
+  el('authSubmit').textContent = submit;
+  el('authForm').hidden = !canSubmit;
+  el('authLinks').hidden = false;
+  el('authEmailLabel').hidden = next === 'recovery';
+  el('authEmail').disabled = next === 'recovery';
+  el('authPasswordLabel').hidden = next === 'forgot';
+  const password = el('authPassword');
+  password.disabled = next === 'forgot';
+  password.value = '';
+  password.autocomplete = next === 'login' ? 'current-password' : 'new-password';
+  password.minLength = next === 'login' ? 0 : 8;
+  el('authLogin').hidden = !['signup', 'forgot'].includes(next);
+  el('authSignup').hidden = next !== 'login';
+  el('authForgot').hidden = next !== 'login';
+  el('authLogout').hidden = !['suspended', 'unavailable', 'recovery'].includes(next);
+  el('authResend').hidden = next !== 'login' || !emailAction;
+  notify(message);
+}
+
+function authError(error) {
+  switch (error?.code) {
+    case 'invalid_credentials': return 'Adresse e-mail ou mot de passe incorrect.';
+    case 'email_not_confirmed': return 'Confirmez votre adresse avec le lien reçu par e-mail.';
+    case 'weak_password': return 'Choisissez un mot de passe plus long et moins prévisible.';
+    case 'same_password': return 'Choisissez un mot de passe différent de l’ancien.';
+    case 'over_email_send_rate_limit':
+    case 'over_request_rate_limit': return 'Trop de tentatives. Réessayez dans quelques minutes.';
+    case 'signup_disabled': return 'Les inscriptions sont temporairement indisponibles.';
+    case 'email_address_not_authorized': return 'L’envoi d’e-mails de confirmation est indisponible pour cette adresse.';
+    default: return 'L’opération a échoué. Vérifiez la connexion et réessayez.';
+  }
+}
+
+function hideWork() {
+  el('workApp').hidden = true;
+  el('accountGate').hidden = false;
+  work.clear();
+  el('accountEmail').textContent = '';
+  for (const id of ['legacyPanel', 'syncIssue', 'syncAlert', 'failedSave']) el(id).hidden = true;
+  for (const id of ['syncChoices', 'backupList', 'syncStatus', 'legacyStatus']) el(id).replaceChildren();
+  el('accountBackups').open = false;
+  support?.clear();
+  support = undefined;
+  admin = false;
+  window.htAccount = undefined;
+  active = undefined;
+}
+
+async function setup(session) {
+  if (!session || identity !== session.user.id || active?.id === identity || entering === generation) return;
+  const request = generation;
+  entering = request;
+  const user = session.user;
+  const current = () => request === generation && identity === user.id && !sessionStorage.getItem(recoveryKey);
+  el('authForm').hidden = true;
+  el('authLinks').hidden = true;
+  notify('Chargement du compte…');
+  try {
+    const profile = await client.from('ht_members').select('suspended').eq('user_id', user.id).single();
+    if (!current()) return;
+    if (profile.data?.suspended) {
+      authMode('suspended', 'Contactez l’administrateur pour réactiver votre accès.');
+      return;
+    }
+    const offline = !!profile.error;
+    if (offline && !(await readCache('account:' + user.id))?.known) throw profile.error;
+    const sync = startSync(client, user, work, current);
+    if (!await sync.open()) throw Error('Données indisponibles');
+    if (!current()) return;
+    active = { id: user.id, sync, user, current };
+    window.htAccount = sync;
+    const role = offline ? null : await client.from('ht_admin').select('user_id').eq('user_id', user.id).maybeSingle();
+    if (!current()) return;
+    admin = !!role?.data;
+    support = startSupport(client, user, admin, current);
+    el('accountEmail').textContent = user.email;
+    el('workApp').hidden = false;
+    el('accountGate').hidden = true;
+    work.tab('today');
+    sync.refresh();
+    support.badge();
+  } catch (error) {
+    if (current()) {
+      console.warn('Compte indisponible', error?.code || error?.name);
+      authMode('unavailable', 'Impossible de charger le compte. Vérifiez la connexion puis rechargez cette page.');
+    }
+  } finally {
+    if (entering === request) entering = undefined;
+  }
+}
+
+async function signOut(scope = 'local') {
+  if (logoutInProgress) return;
+  await active?.sync.flush().catch(() => {});
+  if (active && !active.sync.canExit() && !confirm('Une saisie nécessite encore une sauvegarde. Se déconnecter quand même ?')) return;
+  if (active && work.hasDayDraft() && !confirm('Une saisie de la journée est en cours. Se déconnecter ?')) return;
+  logoutInProgress = true;
+  const button = el('workApp').hidden ? el('authLogout') : el('signOut');
+  button.disabled = true;
+  try {
+    const { error } = await client.auth.signOut({ scope });
+    if (error) throw error;
+    sessionStorage.removeItem(recoveryKey);
+    identity = null;
+    ++generation;
+    hideWork();
+    authMode('login', loginNotice || 'Vous êtes déconnecté.');
+    loginNotice = undefined;
+  } catch {
+    const target = el('workApp').hidden ? el('authNotice') : el('syncStatus');
+    target.textContent = 'Déconnexion impossible. Réessayez.';
+  } finally {
+    logoutInProgress = false;
+    button.disabled = false;
+  }
+}
+
+el('signOut').onclick = () => signOut();
+el('authLogout').onclick = () => signOut();
+el('authLogin').onclick = () => authMode('login');
+el('authSignup').onclick = () => authMode('signup');
+el('authForgot').onclick = () => {
+  const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  authMode('forgot', installed
+    ? 'Pour recevoir et ouvrir le lien dans le même navigateur, demandez-le depuis le site ouvert dans Safari ou Chrome.'
+    : 'Ouvrez le lien reçu dans ce même navigateur.');
+};
+el('syncAlert').onclick = () => work.tab('settings');
+
+el('authForm').onsubmit = async event => {
+  event.preventDefault();
+  const action = mode;
+  const email = el('authEmail').value.trim();
+  const password = el('authPassword').value;
+  const button = el('authSubmit');
+  button.disabled = true;
+  notify('Veuillez patienter…');
+  try {
+    let result;
+    if (action === 'signup') {
+      result = await client.auth.signUp({ email, password, options: { emailRedirectTo: redirectTo } });
+    } else if (action === 'forgot') {
+      result = await client.auth.resetPasswordForEmail(email, { redirectTo });
+    } else if (action === 'recovery') {
+      if (!sessionStorage.getItem(recoveryKey)) throw Error('Lien expiré');
+      result = await client.auth.updateUser({ password });
+    } else {
+      result = await client.auth.signInWithPassword({ email, password });
+    }
+    if (result.error) {
+      if (action === 'login' && result.error.code === 'email_not_confirmed') {
+        emailAction = email;
+        el('authResend').hidden = false;
+      }
+      throw result.error;
+    }
+    el('authPassword').value = '';
+    if (action === 'signup' && !result.data.session) {
+      emailAction = email;
+      authMode('login', 'Si l’inscription peut être confirmée, un lien vous a été envoyé par e-mail.');
+    } else if (action === 'forgot') {
+      authMode('login', 'Si cette adresse est associée à un compte, un lien vous a été envoyé.');
+    } else if (action === 'recovery') {
+      loginNotice = 'Mot de passe mis à jour. Vous pouvez vous reconnecter.';
+      await signOut('global');
+    }
+  } catch (error) {
+    notify(authError(error));
+  } finally {
+    button.disabled = false;
+  }
+};
+
+el('authResend').onclick = async () => {
+  const button = el('authResend');
+  button.disabled = true;
+  try {
+    const { error } = await client.auth.resend({
+      type: 'signup', email: el('authEmail').value.trim() || emailAction, options: { emailRedirectTo: redirectTo }
+    });
+    if (error) throw error;
+    notify('Si une confirmation est nécessaire, un nouveau lien vous a été envoyé.');
+  } catch (error) {
+    notify(authError(error));
+  } finally {
+    button.disabled = false;
+  }
+};
+
+client.auth.onAuthStateChange((event, session) => {
+  const deliberateSignOut = event === 'SIGNED_OUT' && logoutInProgress;
+  const next = session?.user?.id ?? null;
+  if (identity !== next || event === 'PASSWORD_RECOVERY') ++generation;
+  if (event === 'PASSWORD_RECOVERY' && next) sessionStorage.setItem(recoveryKey, next);
+  if (event === 'SIGNED_OUT' || (next && sessionStorage.getItem(recoveryKey) !== next)) {
+    sessionStorage.removeItem(recoveryKey);
+  }
+  identity = next;
+  if (active && (active.id !== identity || sessionStorage.getItem(recoveryKey))) hideWork();
+  if (deliberateSignOut) return;
+  // Supabase auth callbacks run under its session lock.
+  setTimeout(() => {
+    if (next !== identity) return;
+    if (!session) {
+      if (!logoutInProgress) {
+        const message = event === 'INITIAL_SESSION' && returnedFromEmail
+          ? 'Si le lien a expiré, demandez un nouveau lien. Après confirmation, vous pouvez vous connecter.'
+          : '';
+        authMode('login', message);
+      }
+    } else if (sessionStorage.getItem(recoveryKey)) {
+      authMode('recovery');
+    } else {
+      setup(session);
+    }
+  }, 0);
+});
+
+async function refreshVisible() {
+  if (document.hidden || !active || checkingAccess) return;
+  const account = active;
+  checkingAccess = true;
+  try {
+    const profile = await client.from('ht_members').select('suspended').eq('user_id', account.id).maybeSingle();
+    if (account !== active) return;
+    if (profile.data?.suspended) {
+      ++generation;
+      hideWork();
+      authMode('suspended', 'Contactez l’administrateur pour réactiver votre accès.');
+      return;
+    }
+    if (profile.data && !admin && account.user.email?.toLowerCase() === 'tm--13@msn.com') {
+      const role = await client.from('ht_admin').select('user_id').eq('user_id', account.id).maybeSingle();
+      if (account !== active) return;
+      if (role.data) {
+        support?.clear();
+        admin = true;
+        support = startSupport(client, account.user, admin, account.current);
+      }
+    }
+    account.sync.refresh();
+    support?.badge();
+  } catch {
+    // The local work area remains available during a connection interruption.
+  } finally {
+    checkingAccess = false;
+  }
+}
+window.addEventListener('online', refreshVisible);
+window.addEventListener('focus', refreshVisible);
+document.addEventListener('visibilitychange', refreshVisible);
+setInterval(refreshVisible, 15000);

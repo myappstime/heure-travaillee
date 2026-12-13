@@ -1,0 +1,19 @@
+{
+  "name": "heure-travaillee",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild browser-supabase.js --bundle --minify --target=safari16,chrome109 --format=esm --outfile=vendor/supabase.js --legal-comments=linked",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "esbuild": "0.28.2",
+    "playwright": "1.66.0",
+    "supabase": "2.122.1"
+  }
+}
