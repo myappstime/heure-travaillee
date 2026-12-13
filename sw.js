@@ -1,5 +1,5 @@
 const PREFIX='heure-travaillee-'+self.registration.scope+'-';
-const C=PREFIX+'1.5-release-20261213-r11';
+const C=PREFIX+'1.6-release-20261213-r12';
 const ASSETS=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png','./app-icon.svg'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(ASSETS.map(u=>new Request(new URL(u,self.registration.scope),{cache:'reload'}))))));
 self.addEventListener('message',e=>{if(e.data?.type==='SKIP_WAITING')self.skipWaiting();});
