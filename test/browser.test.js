@@ -1,0 +1,337 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import { chromium, devices, webkit } from 'playwright';
+import { SUPABASE_URL } from '../supabase-public.js';
+
+const alice = { email: 'alice@example.com', id: 'alice-id' };
+const bob = { email: 'bob@example.com', id: 'bob-id' };
+const admin = { email: 'tm--13@msn.com', id: 'admin-id' };
+const users = [alice, bob, admin];
+const userFor = email => users.find(user => user.email === email);
+const enc = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+
+function session(user) {
+  return {
+    access_token: enc({ alg: 'HS256', typ: 'JWT' }) + '.' + enc({
+      sub: user.id, exp: Math.floor(Date.now() / 1000) + 3600, email: user.email
+    }) + '.test',
+    token_type: 'bearer', refresh_token: 'refresh-' + user.id, expires_in: 3600,
+    user: { ...user, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} }
+  };
+}
+
+function fixture() {
+  const datasets = new Map(), requests = [], messages = [], notices = [], backups = [];
+  const calls = [];
+  let smtpForbidden = false;
+  function notify(recipient_id, kind, request_id) {
+    notices.unshift({ id: notices.length + 1, recipient_id, kind, request_id, read_at: null,
+      created_at: new Date().toISOString() });
+  }
+  async function route(handler) {
+    const request = handler.request();
+    const url = new URL(request.url());
+    const method = request.method();
+    const headers = {
+      'access-control-allow-origin': '*', 'access-control-allow-headers': '*',
+      'access-control-allow-methods': 'GET, HEAD, POST, PATCH, OPTIONS',
+      'access-control-expose-headers': 'content-range'
+    };
+    const respond = (json, status = 200) => handler.fulfill({ json, status, headers });
+    if (method === 'OPTIONS') return handler.fulfill({ status: 204, headers });
+    const body = request.postDataJSON();
+    const params = url.searchParams;
+    const field = name => params.get(name)?.slice(3);
+    const single = request.headers().accept?.includes('vnd.pgrst.object');
+    const result = values => respond(single ? values[0] ?? null : values);
+    const named = url.pathname.split('/').at(-1);
+    calls.push({ named, method });
+    if (url.pathname.includes('/auth/v1/')) {
+      if (named === 'token') {
+        const profile = params.get('grant_type') === 'pkce' ? alice : userFor(body.email);
+        return profile ? respond(session(profile)) : respond({ code: 'invalid_credentials' }, 400);
+      }
+      if (named === 'signup') return smtpForbidden
+        ? respond({ error_code: 'over_email_send_rate_limit' }, 429)
+        : respond({ user: { id: 'new-id', email: body.email } });
+      if (named === 'recover') {
+        assert.ok(body.code_challenge);
+        return respond({});
+      }
+      if (named === 'user') return respond({ ...alice, role: 'authenticated', app_metadata: {}, user_metadata: {} });
+      if (named === 'logout') return handler.fulfill({ status: 204, headers });
+      throw Error('Route Auth inattendue ' + named);
+    }
+    const token = request.headers().authorization?.split('.')[1];
+    const actor = token && JSON.parse(Buffer.from(token, 'base64url')).sub;
+    if (!actor) return respond({ code: '42501' }, 401);
+    if (named === 'ht_admin') return result(actor === admin.id ? [{ user_id: actor }] : []);
+    if (named === 'ht_members') {
+      const members = users.filter(user => field('user_id')?.startsWith('.') || !field('user_id') || user.id === field('user_id'))
+        .filter(user => actor === admin.id || user.id === actor);
+      return result(members.map(user => ({ user_id: user.id, email: user.email,
+        suspended: false, created_at: '2026-12-01T10:00:00Z' })));
+    }
+    if (named === 'ht_data') {
+      const row = datasets.get(actor);
+      if (method === 'GET') return result(row ? [
+        params.get('select') === 'revision' ? { revision: row.revision } : row
+      ] : []);
+      if (method === 'POST' && row) return respond({ code: '23505' }, 409);
+      if (method === 'PATCH' && (!row || row.revision !== Number(field('revision')))) return result([]);
+      if ((method === 'POST' && body.user_id !== actor) || (method === 'PATCH' && field('user_id') !== actor)) {
+        return respond({ code: '42501' }, 403);
+      }
+      const updated = { revision: (row?.revision || 0) + 1, payload: body.payload };
+      datasets.set(actor, updated);
+      return result([{ revision: updated.revision }]);
+    }
+    if (named === 'ht_data_backups') {
+      if (method === 'POST') {
+        backups.push({ ...body, id: crypto.randomUUID(), created_at: new Date().toISOString() });
+        return respond([]);
+      }
+      return result(backups.filter(backup => backup.user_id === actor));
+    }
+    if (named === 'ht_notifications') {
+      let matched = notices.filter(notice => notice.recipient_id === actor && !notice.read_at);
+      if (field('request_id')) matched = matched.filter(notice => notice.request_id === field('request_id'));
+      if (params.get('id')?.startsWith('lte.')) matched = matched.filter(notice => notice.id <= Number(field('id').slice(1)));
+      if (params.get('id')?.startsWith('eq.')) matched = matched.filter(notice => notice.id === Number(field('id')));
+      if (method === 'PATCH') {
+        matched.forEach(notice => { notice.read_at = body.read_at; });
+        return handler.fulfill({ status: 204, headers });
+      }
+      return handler.fulfill({ json: matched, headers: { ...headers,
+        'content-range': matched.length ? '0-' + (matched.length - 1) + '/' + matched.length : '*/0' } });
+    }
+    if (named === 'ht_open_request') {
+      assert.equal(body.actor_id, actor);
+      const request = { id: body.request_id, subject: body.subject, category: body.category,
+        status: 'pending', user_id: body.member_id || actor };
+      requests.unshift(request);
+      messages.unshift({ id: body.message_id, request_id: body.request_id, body: body.body,
+        sender_id: actor, created_at: new Date().toISOString() });
+      notify(actor === admin.id ? request.user_id : admin.id, actor === admin.id ? 'reply' : 'request', request.id);
+      return respond(request.id);
+    }
+    if (named === 'ht_requests') {
+      const accessible = requests.filter(r => (actor === admin.id || actor === r.user_id) && (!field('id') || r.id === field('id')));
+      if (method === 'PATCH') accessible.forEach(r => { r.status = body.status; });
+      return result(accessible);
+    }
+    if (named === 'ht_messages') {
+      const thread = requests.find(r => r.id === (field('request_id') || body?.request_id));
+      if (!thread || (actor !== admin.id && thread.user_id !== actor)) return respond([], 403);
+      if (method === 'POST') {
+        messages.unshift({ ...body, created_at: new Date().toISOString() });
+        notify(actor === admin.id ? thread.user_id : admin.id, actor === admin.id ? 'reply' : 'message', thread.id);
+        return handler.fulfill({ status: 204, headers });
+      }
+      return result(messages.filter(message => message.request_id === thread.id));
+    }
+    throw Error('Route REST inattendue ' + named);
+  }
+  return { route, datasets, calls, forbidEmail: () => { smtpForbidden = true; } };
+}
+
+async function start(t) {
+  const mime = { '.html': 'text/html', '.js': 'application/javascript', '.json': 'application/json',
+    '.svg': 'image/svg+xml', '.png': 'image/png' };
+  const server = createServer(async (req, res) => {
+    try {
+      const path = new URL(req.url, 'http://localhost').pathname.replace(/^\/heure-travaillee\//, '');
+      const file = path || 'index.html';
+      const data = await readFile(new URL('../' + file, import.meta.url));
+      res.writeHead(200, { 'content-type': mime[file.slice(file.lastIndexOf('.'))] || 'text/plain' });
+      res.end(data);
+    } catch { res.writeHead(404).end(); }
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const browser = await chromium.launch({ executablePath: process.env.HT_CHROMIUM || '/usr/bin/chromium',
+    args: ['--no-sandbox'] });
+  t.after(() => browser.close());
+  const safari = process.env.HT_WEBKIT ? await webkit.launch() : browser;
+  if (safari !== browser) t.after(() => safari.close());
+  const backend = fixture();
+  const url = 'http://127.0.0.1:' + server.address().port + '/heure-travaillee/';
+  const errors = [];
+  async function device(profile, { pwa = false } = {}) {
+    const engine = profile.startsWith('iPhone') ? safari : browser;
+    const context = await engine.newContext({ ...devices[profile], serviceWorkers: pwa ? 'allow' : 'block' });
+    await context.route(SUPABASE_URL + '/**', route =>
+      context.htOffline ? route.abort('internetdisconnected') : backend.route(route));
+    const page = await context.newPage();
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('dialog', dialog => dialog.accept());
+    return page;
+  }
+  t.after(() => assert.deepEqual(errors, []));
+  return { backend, browser, device, url };
+}
+
+async function login(page, user) {
+  await page.locator('#authEmail').fill(user.email);
+  await page.locator('#authPassword').fill('Ce mot de passe est valide !');
+  await page.locator('#authSubmit').click();
+  await page.locator('#workApp').waitFor();
+}
+
+async function settings(page) {
+  await page.locator('[data-tab=settings]').click();
+}
+
+async function synchronized(page) {
+  await page.locator('#syncNow').click();
+  await page.locator('#syncStatus').getByText('Synchronisé', { exact: true }).waitFor();
+}
+
+test('migration 1.6, synchronisation et comptes séparés sur profils iPhone et Android', { timeout: 60000 }, async t => {
+  const { backend, device, url } = await start(t);
+  const iphone = await device('iPhone 13');
+  const android = await device('Pixel 7');
+  const day = '2026-12-02';
+  const picture = 'data:image/jpeg;base64,/9j/2Q==';
+  const legacy = { entries: { [day]: { k: 'Travail', w: 420, d: -60, t: 480,
+    start: '08:00', end: '16:00', pause: true, interventions: [{ name: 'Chantier historique',
+      note: 'Copie privée', photos: [picture] }] } }, settings: { rate: 21 }, pause: true };
+  await iphone.goto(url);
+  await iphone.evaluate(value => localStorage.setItem('horabtp', value), JSON.stringify(legacy));
+  assert.equal(await iphone.locator('#workApp').isVisible(), false);
+  await login(iphone, alice);
+  await settings(iphone);
+  await iphone.locator('#legacyImport').click();
+  await iphone.waitForFunction(() => document.getElementById('legacyStatus').textContent.includes('Import enregistré dans ce compte'));
+  assert.equal(backend.datasets.get(alice.id).payload.entries[day].interventions[0].photos[0], picture);
+  assert.equal(await iphone.evaluate(() => localStorage.getItem('horabtp')), JSON.stringify(legacy));
+  assert.equal(await iphone.getByText('Historique des versions').count(), 0);
+  assert.ok(await iphone.getByText('Version installée : 1', { exact: true }).isVisible());
+
+  await android.goto(url);
+  await login(android, alice);
+  await android.locator('#day').fill(day);
+  assert.equal(await android.locator('#start').inputValue(), '08:00');
+  assert.equal(await android.locator('.sav-name').inputValue(), 'Chantier historique');
+  await android.locator('#end').fill('17:00');
+  await android.locator('#save').click();
+  await settings(android);
+  await synchronized(android);
+  await synchronized(iphone);
+  await iphone.locator('[data-tab=today]').click();
+  await iphone.locator('#day').fill(day);
+  assert.equal(await iphone.locator('#end').inputValue(), '17:00');
+
+  await settings(iphone);
+  await iphone.locator('#signOut').click();
+  await iphone.locator('#authForm').waitFor();
+  await login(iphone, bob);
+  await settings(iphone);
+  assert.equal(await iphone.locator('#legacyPanel').isVisible(), false);
+  await iphone.locator('[data-tab=today]').click();
+  await iphone.locator('#day').fill(day);
+  assert.equal(await iphone.locator('.sav-name').count(), 0);
+  assert.equal(backend.datasets.has(bob.id), false);
+  for (const page of [iphone, android]) {
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  }
+});
+
+test('notifications privées, réponse administrateur, inscription et récupération', { timeout: 60000 }, async t => {
+  const { backend, device, url } = await start(t);
+  const member = await device('iPhone 13');
+  const desk = await device('Desktop Chrome');
+  await member.goto(url);
+  await login(member, alice);
+  await member.locator('#inboxBell').click();
+  await member.locator('#newRequest').click();
+  await member.locator('#requestCategory').selectOption('bug');
+  await member.locator('#requestSubject').fill('Calendrier');
+  await member.locator('#requestBody').fill('<img src=x onerror=alert(1)>');
+  await member.locator('#requestForm button[type=submit]').click();
+  await member.locator('#threadTitle').getByText('Calendrier').waitFor();
+  assert.equal(await member.locator('#threadMessages img').count(), 0);
+  await desk.goto(url);
+  await login(desk, admin);
+  await desk.locator('#inboxBadge').getByText('1').waitFor();
+  await desk.locator('#inboxBell').click();
+  await desk.locator('#notificationList button').first().click();
+  await desk.locator('#replyBody').fill('Merci pour le signalement.');
+  await desk.locator('#replyForm button').click();
+  await desk.locator('#threadMessages').getByText('Merci pour le signalement.').waitFor();
+  await member.locator('#supportRefresh').click();
+  await member.locator('#threadMessages').getByText('Merci pour le signalement.').waitFor();
+  await member.locator('#inboxBadge').waitFor({ state: 'hidden' });
+
+  const other = await device('Pixel 7');
+  await other.goto(url);
+  await other.locator('#authSignup').click();
+  await other.locator('#authEmail').fill('nouveau@example.com');
+  await other.locator('#authPassword').fill('Mot de passe !');
+  await other.locator('#authSubmit').click();
+  await other.locator('#authNotice').getByText(/un lien vous a été envoyé/).waitFor();
+  backend.forbidEmail();
+  await other.locator('#authSignup').click();
+  await other.locator('#authPassword').fill('Un autre mot de passe !');
+  await other.locator('#authSubmit').click();
+  await other.locator('#authNotice').getByText(/Trop de tentatives/).waitFor();
+  await other.locator('#authLogin').click();
+  await other.locator('#authForgot').click();
+  await other.locator('#authEmail').fill(alice.email);
+  await other.locator('#authSubmit').click();
+  await other.locator('#authNotice').getByText(/Si cette adresse est associée/).waitFor();
+  await other.goto(url + '?code=recovery-fixture');
+  await other.locator('#authTitle').getByText('Nouveau mot de passe').waitFor();
+  await other.locator('#authPassword').fill('Nouveau mot de passe !');
+  await other.locator('#authSubmit').click();
+  await other.locator('#authNotice').getByText(/Mot de passe mis à jour/).waitFor();
+  assert.ok(backend.calls.some(call => call.named === 'user' && call.method === 'PUT'));
+});
+
+test('la copie locale reste disponible hors ligne et un conflit conserve les deux versions', { timeout: 60000 }, async t => {
+  const { backend, device, url } = await start(t);
+  const local = await device('Pixel 7', { pwa: true });
+  const remote = await device('iPhone 13');
+  const day = '2026-12-03';
+  const save = async (page, end) => {
+    await page.locator('#day').fill(day);
+    await page.locator('#end').fill(end);
+    await page.locator('#save').click();
+    await settings(page);
+  };
+  await local.goto(url);
+  await login(local, alice);
+  await local.evaluate(() => navigator.serviceWorker.ready);
+  await save(local, '17:00');
+  await local.waitForFunction(() => document.getElementById('syncStatus').textContent === 'Synchronisé');
+  await remote.goto(url);
+  await login(remote, alice);
+  await local.locator('[data-tab=today]').click();
+  local.context().htOffline = true;
+  await local.context().setOffline(true);
+  await save(local, '18:00');
+  await local.locator('#syncStatus').getByText(/reste.*sur cet appareil/).waitFor();
+  await local.reload();
+  await local.locator('#workApp').waitFor();
+  await local.locator('#day').fill(day);
+  assert.equal(await local.locator('#end').inputValue(), '18:00');
+
+  await save(remote, '19:00');
+  await remote.waitForFunction(() => document.getElementById('syncStatus').textContent === 'Synchronisé');
+  assert.equal(backend.datasets.get(alice.id).payload.entries[day].end, '19:00');
+  local.context().htOffline = false;
+  await local.context().setOffline(false);
+  await settings(local);
+  await local.locator('#syncNow').click();
+  await local.locator('#syncIssue').waitFor();
+  await local.locator('#syncChoices select').selectOption('local');
+  await local.locator('#syncResolve').click();
+  await local.locator('#syncStatus').getByText('Synchronisé', { exact: true }).waitFor();
+  assert.equal(backend.datasets.get(alice.id).payload.entries[day].end, '18:00');
+  await local.locator('#accountBackups summary').click();
+  await local.locator('#backupList').getByText(/Première copie avant fusion/).waitFor();
+  await local.locator('#backupList').getByText(/Seconde copie avant fusion/).waitFor();
+  await local.locator('#backupList').getByText(/Copie synchronisée avant fusion/).waitFor();
+});
