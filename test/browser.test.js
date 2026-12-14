@@ -376,6 +376,25 @@ test('un visiteur saisit ses heures localement et choisit un thème manuel ou au
   assert.equal(await page.locator('#end').inputValue(), '16:00');
 });
 
+test('les notes de version récentes et anciennes sont consultables hors ligne', { timeout: 60000 }, async t => {
+  const { device, url } = await start(t);
+  const page = await device('Pixel 7', { pwa: true });
+  await page.goto(url);
+  await page.locator('#authGuest').click();
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await page.context().setOffline(true);
+  await page.reload();
+  await settings(page);
+  await page.locator('#releaseNotes > summary').click();
+  const history = page.locator('#releaseHistory');
+  await history.getByText('Version 1 · Relevé mensuel et connexion', { exact: true }).waitFor();
+  assert.ok(await history.getByText(/Date et durée des heures supplémentaires en vert/).isVisible());
+  const legacy = history.getByText('Version 1.6', { exact: true });
+  await legacy.click();
+  assert.ok(await history.getByText('Calendrier placé en priorité.', { exact: true }).isVisible());
+  assert.ok(await history.getByText('Version 1.0', { exact: true }).isVisible());
+});
+
 test('la balise Ads attend le consentement et compte une seule inscription confirmée', { timeout: 60000 }, async t => {
   const { device, url } = await start(t);
   const page = await device('Pixel 7');
