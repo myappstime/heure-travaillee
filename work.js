@@ -33,28 +33,29 @@ $('releaseNotes').addEventListener('toggle', async event => {
   try {
     const response = await fetch('./version.json');
     if (!response.ok) throw Error();
-    const { history: releases } = await response.json();
-    const items = releases.map((release, index) => {
-      const section = document.createElement('details');
-      section.className = 'release-entry';
-      section.open = index === 0;
-      const summary = document.createElement('summary');
-      const heading = previewElement('span', '', 'release-heading');
-      heading.append(previewElement('span', 'Version ' + release.version, 'release-version'));
-      if (release.title) heading.append(previewElement('span', release.title, 'release-title'));
-      summary.append(heading);
-      const list = document.createElement('ul');
-      list.className = 'release-details';
-      for (const description of release.details) {
-        const item = document.createElement('li');
-        item.textContent = description;
-        list.append(item);
-      }
-      section.append(summary, list);
-      return section;
-    });
-    history.replaceChildren(...items);
-    message.textContent = items.length ? '' : 'Aucune note de version disponible.';
+    const { history: [release] } = await response.json();
+    if (!release) {
+      message.textContent = 'Aucune note de version disponible.';
+      return;
+    }
+    const section = document.createElement('details');
+    section.className = 'release-entry';
+    section.open = true;
+    const summary = document.createElement('summary');
+    const heading = previewElement('span', '', 'release-heading');
+    heading.append(previewElement('span', 'Version ' + release.version, 'release-version'));
+    if (release.title) heading.append(previewElement('span', release.title, 'release-title'));
+    summary.append(heading);
+    const list = document.createElement('ul');
+    list.className = 'release-details';
+    for (const description of release.details) {
+      const item = document.createElement('li');
+      item.textContent = description;
+      list.append(item);
+    }
+    section.append(summary, list);
+    history.replaceChildren(section);
+    message.textContent = '';
   } catch {
     message.textContent = 'Historique indisponible. Refermez puis rouvrez cette rubrique pour réessayer.';
   }
