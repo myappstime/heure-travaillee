@@ -396,7 +396,7 @@ test('seules les notes de la dernière mise à jour sont affichées, même hors 
   assert.equal(await history.getByText('Version 1.6', { exact: true }).count(), 0);
 });
 
-test('la balise Ads attend le consentement et compte une seule inscription confirmée', { timeout: 60000 }, async t => {
+test('un ancien consentement Google Ads ne déclenche aucun suivi des inscriptions', { timeout: 60000 }, async t => {
   const { device, url } = await start(t);
   const page = await device('Pixel 7');
   const requested = [];
@@ -404,38 +404,20 @@ test('la balise Ads attend le consentement et compte une seule inscription confi
     requested.push(route.request().url());
     return route.fulfill({ contentType: 'application/javascript', body: '/* Tag simulée */' });
   });
-  const conversions = () => page.evaluate(() => (window.dataLayer || [])
-    .filter(args => args[0] === 'event' && args[1] === 'conversion').map(args => args[2]));
-
+  await page.addInitScript(() => localStorage.setItem('ht-google-ads-consent', 'yes'));
   await page.goto(url + '?gclid=fictif');
-  await page.locator('#adsConsent').waitFor();
-  assert.deepEqual(requested, []);
-  await page.locator('[data-ads-consent=no]').click();
-  assert.deepEqual(requested, []);
-  await page.locator('#accountGate [data-ads-settings]').click();
-  await Promise.all([page.waitForRequest(/googletagmanager\.com\/gtag\/js/),
-    page.locator('[data-ads-consent=yes]').click()]);
-  assert.equal(requested.length, 1);
+  assert.equal(await page.locator('#adsConsent, [data-ads-settings]').count(), 0);
 
   await page.locator('#authSignup').click();
   await page.locator('#authEmail').fill(alice.email);
   await page.locator('#authPassword').fill('Mot de passe fictif !');
   await page.locator('#authSubmit').click();
   await page.locator('#authNotice').getByText(/un lien vous a été envoyé/).waitFor();
-  assert.deepEqual(await conversions(), []);
 
   await page.goto(url + '?code=fixture-signup');
   await page.locator('#workApp').waitFor();
-  await page.waitForFunction(() => window.dataLayer?.some(args => args[0] === 'event' && args[1] === 'conversion'));
-  const [event, ...extra] = await conversions();
-  assert.deepEqual(extra, []);
-  assert.deepEqual(Object.keys(event).sort(), ['currency', 'send_to', 'transaction_id', 'value']);
-  assert.equal(event.send_to, 'AW-18634057053/mefHCPCih8wdEN3KtLVF');
-  assert.equal(event.value, 1);
-  assert.equal(event.currency, 'EUR');
-  await page.reload();
-  await page.locator('#workApp').waitFor();
-  assert.deepEqual(await conversions(), []);
+  assert.deepEqual(requested, []);
+  assert.equal(await page.evaluate(() => typeof window.gtag), 'undefined');
 });
 
 test('le relevé mensuel conserve les pauses et détaille les déductions dans le brouillon', { timeout: 60000 }, async t => {
