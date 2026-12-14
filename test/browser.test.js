@@ -376,6 +376,27 @@ test('un visiteur saisit ses heures localement et choisit un thème manuel ou au
   assert.equal(await page.locator('#end').inputValue(), '16:00');
 });
 
+test('le rappel publicitaire est réservé aux visiteurs et revient au plus une fois par semaine', { timeout: 60000 }, async t => {
+  const { device, url } = await start(t);
+  const page = await device('iPhone 13');
+  await page.clock.setFixedTime(new Date('2026-12-14T12:00:00Z'));
+  await page.goto(url);
+  const reminder = page.locator('#fundingNotice');
+  await login(page, bob);
+  assert.equal(await reminder.isVisible(), false);
+  await settings(page);
+  await page.locator('#settingsGuest').click();
+  await reminder.waitFor();
+  await reminder.getByRole('button', { name: 'Compris' }).click();
+  assert.equal(await reminder.isVisible(), false);
+  await page.reload();
+  await page.locator('#workApp').waitFor();
+  assert.equal(await reminder.isVisible(), false);
+  await page.clock.setFixedTime(new Date('2026-12-21T12:00:00Z'));
+  await page.reload();
+  await reminder.waitFor();
+});
+
 test('les notes de version récentes et anciennes sont consultables hors ligne', { timeout: 60000 }, async t => {
   const { device, url } = await start(t);
   const page = await device('Pixel 7', { pwa: true });

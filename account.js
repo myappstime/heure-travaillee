@@ -10,6 +10,9 @@ const work = window.htWork;
 const redirectTo = new URL('./', location.href).href;
 const recoveryKey = 'ht-password-recovery';
 const guestKey = 'ht-visitor';
+const fundingNoticeKey = 'ht-visitor-funding-notice';
+const fundingNoticeInterval = 7 * 24 * 60 * 60 * 1000;
+let fundingNoticeShown = 0;
 const link = new URL(location.href);
 const returnedFromEmail = link.searchParams.has('code') || link.searchParams.has('error')
   || link.hash.includes('error_code=');
@@ -106,7 +109,27 @@ function accountControls(visitor) {
   el('syncNow').hidden = visitor;
   el('settingsGuest').hidden = visitor;
   el('signOut').textContent = visitor ? 'Retour à l’espace membre' : 'Se déconnecter';
+  el('fundingNotice').hidden = !visitor || !showFundingNotice();
 }
+
+function showFundingNotice() {
+  const now = Date.now();
+  try {
+    fundingNoticeShown = Math.max(fundingNoticeShown, Number(localStorage.getItem(fundingNoticeKey)) || 0);
+  } catch {
+    // The reminder can still be limited within this page.
+  }
+  if (now - fundingNoticeShown < fundingNoticeInterval) return false;
+  fundingNoticeShown = now;
+  try {
+    localStorage.setItem(fundingNoticeKey, String(now));
+  } catch {
+    // The visitor space also works when localStorage is unavailable here.
+  }
+  return true;
+}
+
+el('dismissFundingNotice').onclick = () => { el('fundingNotice').hidden = true; };
 
 async function setup(session) {
   if (guestMode || !session || identity !== session.user.id || active?.id === identity || entering === generation) return;
