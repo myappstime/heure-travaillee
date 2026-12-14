@@ -18,7 +18,7 @@ function session(user) {
       sub: user.id, exp: Math.floor(Date.now() / 1000) + 3600, email: user.email
     }) + '.test',
     token_type: 'bearer', refresh_token: 'refresh-' + user.id, expires_in: 3600,
-    user: { ...user, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} }
+    user: { ...user, email_confirmed_at: '2026-12-01T10:00:00Z', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} }
   };
 }
 
@@ -55,7 +55,7 @@ function fixture() {
       }
       if (named === 'signup') return smtpForbidden
         ? respond({ error_code: 'over_email_send_rate_limit' }, 429)
-        : respond({ user: { id: 'new-id', email: body.email } });
+        : respond({ user: { id: userFor(body.email)?.id || 'new-id', email: body.email, identities: [{ provider: 'email' }] } });
       if (named === 'recover') {
         assert.ok(body.code_challenge);
         return respond({});
@@ -334,4 +334,86 @@ test('la copie locale reste disponible hors ligne et un conflit conserve les deu
   await local.locator('#backupList').getByText(/Première copie avant fusion/).waitFor();
   await local.locator('#backupList').getByText(/Seconde copie avant fusion/).waitFor();
   await local.locator('#backupList').getByText(/Copie synchronisée avant fusion/).waitFor();
+});
+
+test('un visiteur saisit ses heures localement et choisit un thème manuel ou automatique', { timeout: 60000 }, async t => {
+  const { backend, device, url } = await start(t);
+  const page = await device('Pixel 7');
+  await page.clock.setFixedTime(new Date('2026-12-14T06:00:00'));
+  await page.goto(url);
+  await page.locator('#authGuest').click();
+  await page.locator('#workApp').waitFor();
+  assert.ok(await page.locator('body.dark').count());
+  assert.equal(await page.locator('#inboxBell').isVisible(), false);
+  await page.locator('#day').fill('2026-12-14');
+  await page.locator('#start').fill('08:00');
+  await page.locator('#end').fill('16:00');
+  await page.locator('#save').click();
+  await settings(page);
+  await page.locator('#themeMode').selectOption('light');
+  assert.equal(await page.locator('body.dark').count(), 0);
+  await page.locator('#themeMode').selectOption('auto');
+  assert.ok(await page.locator('body.dark').count());
+  await page.clock.setFixedTime(new Date('2026-12-14T12:00:00'));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  assert.equal(await page.locator('body.dark').count(), 0);
+  await page.locator('#syncStatus').getByText(/Données enregistrées sur cet appareil/).waitFor();
+  assert.equal(backend.calls.some(call => call.named === 'ht_data'), false);
+
+  await page.reload();
+  await page.locator('#workApp').waitFor();
+  await page.locator('#day').fill('2026-12-14');
+  assert.equal(await page.locator('#end').inputValue(), '16:00');
+  await settings(page);
+  await page.locator('#signOut').click();
+  await login(page, bob);
+  assert.equal(await page.locator('#inboxBell').isVisible(), true);
+  assert.notEqual(await page.locator('#start').inputValue(), '08:00', 'La journée visiteur est distincte du compte');
+  assert.equal(backend.datasets.has(bob.id), false);
+  await settings(page);
+  await page.locator('#settingsGuest').click();
+  await page.locator('#workApp').waitFor();
+  assert.equal(await page.locator('#end').inputValue(), '16:00');
+});
+
+test('la balise Ads attend le consentement et compte une seule inscription confirmée', { timeout: 60000 }, async t => {
+  const { device, url } = await start(t);
+  const page = await device('Pixel 7');
+  const requested = [];
+  await page.context().route('https://www.googletagmanager.com/**', route => {
+    requested.push(route.request().url());
+    return route.fulfill({ contentType: 'application/javascript', body: '/* Tag simulée */' });
+  });
+  const conversions = () => page.evaluate(() => (window.dataLayer || [])
+    .filter(args => args[0] === 'event' && args[1] === 'conversion').map(args => args[2]));
+
+  await page.goto(url + '?gclid=fictif');
+  await page.locator('#adsConsent').waitFor();
+  assert.deepEqual(requested, []);
+  await page.locator('[data-ads-consent=no]').click();
+  assert.deepEqual(requested, []);
+  await page.locator('#accountGate [data-ads-settings]').click();
+  await Promise.all([page.waitForRequest(/googletagmanager\.com\/gtag\/js/),
+    page.locator('[data-ads-consent=yes]').click()]);
+  assert.equal(requested.length, 1);
+
+  await page.locator('#authSignup').click();
+  await page.locator('#authEmail').fill(alice.email);
+  await page.locator('#authPassword').fill('Mot de passe fictif !');
+  await page.locator('#authSubmit').click();
+  await page.locator('#authNotice').getByText(/un lien vous a été envoyé/).waitFor();
+  assert.deepEqual(await conversions(), []);
+
+  await page.goto(url + '?code=fixture-signup');
+  await page.locator('#workApp').waitFor();
+  await page.waitForFunction(() => window.dataLayer?.some(args => args[0] === 'event' && args[1] === 'conversion'));
+  const [event, ...extra] = await conversions();
+  assert.deepEqual(extra, []);
+  assert.deepEqual(Object.keys(event).sort(), ['currency', 'send_to', 'transaction_id', 'value']);
+  assert.equal(event.send_to, 'AW-18634057053/mefHCPCih8wdEN3KtLVF');
+  assert.equal(event.value, 1);
+  assert.equal(event.currency, 'EUR');
+  await page.reload();
+  await page.locator('#workApp').waitFor();
+  assert.deepEqual(await conversions(), []);
 });
