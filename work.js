@@ -92,9 +92,9 @@ function monthlyReport(month, format) {
           details.push(entry.pause ? 'Pause : oui (1 h)' : 'Pause : non');
         }
         details.push('Travaillé : ' + fmt(Number(entry.w) || 0));
-        if (Number(entry.d) > 0) details.push('Supplémentaires : +' + fmt(entry.d));
+        const overtime = Number(entry.d) > 0 ? 'Supplémentaires : +' + fmt(entry.d) : '';
         if (Number(entry.d) < 0) details.push('Écart : ' + fmt(entry.d));
-        return {date, details};
+        return {date, details, overtime};
       })
     };
   } else if (format === 'work') {
@@ -128,9 +128,9 @@ function monthlyReport(month, format) {
   for (const {title, empty, rows} of sections) {
     lines.push('', title);
     if (!rows.length) lines.push(empty);
-    for (const {date, amount, details} of rows) {
+    for (const {date, amount, details, overtime} of rows) {
       const day = date.split('-').reverse().join('/');
-      lines.push([day, amount, ...details].filter(Boolean).join(' · '));
+      lines.push([day, amount, ...details, overtime].filter(Boolean).join(' · '));
     }
   }
   return {subject, monthLabel, totals, sections, body:lines.join('\n')};
@@ -159,12 +159,16 @@ function renderReportPreview({monthLabel, totals, sections}) {
     if (!rows.length) section.append(previewElement('p', empty, 'report-empty'));
     else {
       const list = previewElement('ul', '', 'report-rows');
-      for (const {date, details, amount, tone} of rows) {
+      for (const {date, details, amount, tone, overtime} of rows) {
         const row = previewElement('li', '', 'report-row');
-        const day = previewElement('time', date.split('-').reverse().join('/'));
+        const day = previewElement('time', date.split('-').reverse().join('/'), overtime ? 'credit' : '');
         day.dateTime = date;
         row.append(day);
-        if (details.length) row.append(previewElement('span', details.join(' · '), 'report-row-details'));
+        if (details.length || overtime) {
+          const content = previewElement('span', details.join(' · '), 'report-row-details');
+          if (overtime) content.append(' · ', previewElement('strong', overtime, 'credit'));
+          row.append(content);
+        }
         if (amount) row.append(previewElement('strong', amount, 'report-row-amount ' + (tone || '')));
         list.append(row);
       }

@@ -462,6 +462,9 @@ test('le relevé mensuel conserve les pauses et détaille les déductions dans l
   await page.locator('#monthlyReportFormat').selectOption('details');
   const details = await report.inputValue();
   assert.ok(await preview.getByText(/08:00 → 17:45 · Pause : oui/).isVisible());
+  assert.equal(await preview.locator('time.credit').getAttribute('datetime'), '2026-12-01');
+  assert.equal(await preview.locator('.report-row-details strong.credit').textContent(), 'Supplémentaires : +0 h 45');
+  assert.equal(await preview.locator('time[datetime="2026-12-02"].credit').count(), 0);
   assert.ok(await preview.getByText(/Objectif journalier non atteint/).isVisible());
   assert.match(details, /08:00 → 17:45 · Pause : oui \(1 h\)/);
   assert.match(details, /08:00 → 15:00 · Pause : non/);
