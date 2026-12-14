@@ -387,7 +387,8 @@ test('les notes de version récentes et anciennes sont consultables hors ligne',
   await settings(page);
   await page.locator('#releaseNotes > summary').click();
   const history = page.locator('#releaseHistory');
-  await history.getByText('Version 1 · Relevé mensuel et connexion', { exact: true }).waitFor();
+  const recent = history.locator('details[open] > summary').filter({ hasText: 'Relevé mensuel et connexion' });
+  assert.equal(await recent.locator('.release-version').textContent(), 'Version 1');
   assert.ok(await history.getByText(/Date et durée des heures supplémentaires en vert/).isVisible());
   const legacy = history.getByText('Version 1.6', { exact: true });
   await legacy.click();

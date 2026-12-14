@@ -36,10 +36,15 @@ $('releaseNotes').addEventListener('toggle', async event => {
     const { history: releases } = await response.json();
     const items = releases.map((release, index) => {
       const section = document.createElement('details');
+      section.className = 'release-entry';
       section.open = index === 0;
       const summary = document.createElement('summary');
-      summary.textContent = 'Version ' + release.version + (release.title ? ' · ' + release.title : '');
+      const heading = previewElement('span', '', 'release-heading');
+      heading.append(previewElement('span', 'Version ' + release.version, 'release-version'));
+      if (release.title) heading.append(previewElement('span', release.title, 'release-title'));
+      summary.append(heading);
       const list = document.createElement('ul');
+      list.className = 'release-details';
       for (const description of release.details) {
         const item = document.createElement('li');
         item.textContent = description;

@@ -1,5 +1,5 @@
 const PREFIX='heure-travaillee-'+self.registration.scope+'-';
-const C=PREFIX+'1-releve-connexion-historique';
+const C=PREFIX+'1-releve-connexion-historique-2';
 const ASSETS=['./','./index.html','./version.json','./manifest.json','./icon-192.png','./icon-512.png','./app-icon.svg','./work.js','./account.js','./guest.js','./google-ads.js','./sync.js','./support.js','./work-data.js','./supabase-public.js','./vendor/supabase.js'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(ASSETS.map(u=>new Request(new URL(u,self.registration.scope),{cache:'reload'}))))));
 self.addEventListener('message',e=>{if(e.data?.type==='SKIP_WAITING')self.skipWaiting();});
