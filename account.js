@@ -3,14 +3,19 @@ import { SUPABASE_KEY, SUPABASE_URL } from './supabase-public.js';
 import { readCache } from './work-data.js';
 import { startSync } from './sync.js';
 import { startSupport } from './support.js';
+import { openGuest } from './guest.js';
+import { googleAds } from './google-ads.js';
 
 const el = id => document.getElementById(id);
 const work = window.htWork;
 const redirectTo = new URL('./', location.href).href;
 const recoveryKey = 'ht-password-recovery';
+const guestKey = 'ht-visitor';
 const link = new URL(location.href);
 const returnedFromEmail = link.searchParams.has('code') || link.searchParams.has('error')
   || link.hash.includes('error_code=');
+let signupCallback = link.searchParams.has('code');
+const ads = googleAds();
 
 const client = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { flowType: 'pkce', storageKey: 'ht-auth-v1' },
@@ -41,7 +46,7 @@ const modes = {
 };
 
 let mode = 'login', active, identity, loginNotice, entering, generation = 0, logoutInProgress = false;
-let emailAction, admin, support, checkingAccess;
+let emailAction, admin, support, checkingAccess, guestMode = false, guestTransition = false;
 const notify = message => { el('authNotice').textContent = message; };
 
 function authMode(next, message = '') {
@@ -63,6 +68,7 @@ function authMode(next, message = '') {
   el('authLogin').hidden = !['signup', 'forgot'].includes(next);
   el('authSignup').hidden = next !== 'login';
   el('authForgot').hidden = next !== 'login';
+  el('authGuest').hidden = next === 'recovery';
   el('authLogout').hidden = !['suspended', 'unavailable', 'recovery'].includes(next);
   el('authResend').hidden = next !== 'login' || !emailAction;
   notify(message);
@@ -97,8 +103,16 @@ function hideWork() {
   active = undefined;
 }
 
+function accountControls(visitor) {
+  el('accountTitle').textContent = visitor ? 'Mode visiteur' : 'Mon compte';
+  el('inboxBell').hidden = visitor;
+  el('syncNow').hidden = visitor;
+  el('settingsGuest').hidden = visitor;
+  el('signOut').textContent = visitor ? 'Retour à l’espace membre' : 'Se déconnecter';
+}
+
 async function setup(session) {
-  if (!session || identity !== session.user.id || active?.id === identity || entering === generation) return;
+  if (guestMode || !session || identity !== session.user.id || active?.id === identity || entering === generation) return;
   const request = generation;
   entering = request;
   const user = session.user;
@@ -124,6 +138,7 @@ async function setup(session) {
     if (!current()) return;
     admin = !!role?.data;
     support = startSupport(client, user, admin, current);
+    accountControls(false);
     el('accountEmail').textContent = user.email;
     el('workApp').hidden = false;
     el('accountGate').hidden = true;
@@ -166,7 +181,62 @@ async function signOut(scope = 'local') {
   }
 }
 
-el('signOut').onclick = () => signOut();
+async function canChangeSpace() {
+  const account = window.htAccount;
+  await account?.flush().catch(() => {});
+  if (account && !account.canExit()) return confirm('Une saisie nécessite une sauvegarde. Changer d’espace quand même ?');
+  return !work.hasDayDraft() || confirm('Une journée est en cours de rédaction. Changer d’espace ?');
+}
+
+async function continueGuest() {
+  if (guestMode || guestTransition) return;
+  guestTransition = true;
+  try {
+    if (!await canChangeSpace()) return;
+    guestMode = true;
+    const turn = ++generation;
+    hideWork();
+    const guest = await openGuest(work, () => guestMode && generation === turn);
+    if (!guest) throw Error('Espace visiteur interrompu');
+    window.htAccount = guest;
+    sessionStorage.setItem(guestKey, 'true');
+    accountControls(true);
+    el('syncStatus').textContent = 'Les données du visiteur sont enregistrées sur cet appareil.';
+    el('workApp').hidden = false;
+    el('accountGate').hidden = true;
+    work.tab('today');
+  } catch {
+    guestMode = false;
+    sessionStorage.removeItem(guestKey);
+    authMode('login', 'Impossible d’ouvrir l’espace visiteur sur cet appareil.');
+  } finally {
+    guestTransition = false;
+  }
+}
+
+async function leaveGuest() {
+  if (guestTransition) return;
+  guestTransition = true;
+  try {
+    if (!await canChangeSpace()) return;
+    guestMode = false;
+    sessionStorage.removeItem(guestKey);
+    ++generation;
+    hideWork();
+    authMode('login');
+    const { data } = await client.auth.getSession();
+    if (data.session) {
+      identity = data.session.user.id;
+      setup(data.session);
+    }
+  } finally {
+    guestTransition = false;
+  }
+}
+
+el('authGuest').onclick = continueGuest;
+el('settingsGuest').onclick = continueGuest;
+el('signOut').onclick = () => guestMode ? leaveGuest() : signOut();
 el('authLogout').onclick = () => signOut();
 el('authLogin').onclick = () => authMode('login');
 el('authSignup').onclick = () => authMode('signup');
@@ -206,9 +276,13 @@ el('authForm').onsubmit = async event => {
       throw result.error;
     }
     el('authPassword').value = '';
-    if (action === 'signup' && !result.data.session) {
-      emailAction = email;
-      authMode('login', 'Si l’inscription peut être confirmée, un lien vous a été envoyé par e-mail.');
+    if (action === 'signup') {
+      ads.remember(result.data.user);
+      if (result.data.session) ads.complete(result.data.session.user);
+      else {
+        emailAction = email;
+        authMode('login', 'Si l’inscription peut être confirmée, un lien vous a été envoyé par e-mail.');
+      }
     } else if (action === 'forgot') {
       authMode('login', 'Si cette adresse est associée à un compte, un lien vous a été envoyé.');
     } else if (action === 'recovery') {
@@ -241,17 +315,23 @@ el('authResend').onclick = async () => {
 client.auth.onAuthStateChange((event, session) => {
   const deliberateSignOut = event === 'SIGNED_OUT' && logoutInProgress;
   const next = session?.user?.id ?? null;
-  if (identity !== next || event === 'PASSWORD_RECOVERY') ++generation;
+  if (!guestMode && (identity !== next || event === 'PASSWORD_RECOVERY')) ++generation;
   if (event === 'PASSWORD_RECOVERY' && next) sessionStorage.setItem(recoveryKey, next);
   if (event === 'SIGNED_OUT' || (next && sessionStorage.getItem(recoveryKey) !== next)) {
     sessionStorage.removeItem(recoveryKey);
   }
   identity = next;
   if (active && (active.id !== identity || sessionStorage.getItem(recoveryKey))) hideWork();
-  if (deliberateSignOut) return;
+  if (deliberateSignOut || guestMode) return;
   // Supabase auth callbacks run under its session lock.
   setTimeout(() => {
-    if (next !== identity) return;
+    if (next !== identity || guestMode) return;
+    ads.start();
+    if (signupCallback && event === 'SIGNED_IN' && session && !sessionStorage.getItem(recoveryKey)
+        && !new URLSearchParams(location.search).has('code')) {
+      signupCallback = false;
+      ads.complete(session.user);
+    }
     if (!session) {
       if (!logoutInProgress) {
         const message = event === 'INITIAL_SESSION' && returnedFromEmail
@@ -266,6 +346,9 @@ client.auth.onAuthStateChange((event, session) => {
     }
   }, 0);
 });
+
+if (returnedFromEmail) sessionStorage.removeItem(guestKey);
+else if (sessionStorage.getItem(guestKey) === 'true') continueGuest();
 
 async function refreshVisible() {
   if (document.hidden || !active || checkingAccess) return;
