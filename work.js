@@ -47,76 +47,147 @@ $('seasonMode').onchange=()=>{savePreference('season',$('seasonMode').value);sea
 const reportForm = $('monthlyReportForm');
 const reportDialog = $('monthlyReport');
 const reportText = $('monthlyReportText');
+const reportPreview = $('monthlyReportPreview');
+let report;
+
+function previewElement(tag, text, className) {
+  const element = document.createElement(tag);
+  if (text) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
 
 function monthlyReport(month, format) {
-  const rows = monthRows(month).filter(([, entry]) => !entry.automatic);
-  const worked = rows.reduce((total, [, entry]) => total + (Number(entry.w) || 0), 0);
-  const excess = rows.filter(([, entry]) => Number(entry.d) > 0);
-  const deficits = rows.filter(([, entry]) => Number(entry.d) < 0);
+  const entries = monthRows(month).filter(([, entry]) => !entry.automatic);
+  const worked = entries.reduce((total, [, entry]) => total + (Number(entry.w) || 0), 0);
+  const excess = entries.filter(([, entry]) => Number(entry.d) > 0);
+  const deficits = entries.filter(([, entry]) => Number(entry.d) < 0);
   const plus = excess.reduce((total, [, entry]) => total + Number(entry.d), 0);
   const minus = deficits.reduce((total, [, entry]) => total - Number(entry.d), 0);
   const cumulative = balance(Object.entries(state.entries), month).net;
   const monthLabel = new Intl.DateTimeFormat('fr-FR', {month:'long', year:'numeric'})
     .format(new Date(month + '-01T12:00:00'));
   const subject = 'Relevé d’heures · ' + monthLabel;
-  const dayLabel = date => date.split('-').reverse().join('/');
-  const lines = [subject, ''];
+  const totals = [
+    ['Heures supplémentaires avant déductions', plus, 'credit'],
+    ['Écarts à déduire du mois', minus, 'debit'],
+    ['Solde du mois après déductions', plus - minus, 'total'],
+    ['Solde cumulé en fin de mois', cumulative, 'neutral']
+  ];
+  if (format === 'work') totals.unshift(['Heures travaillées', worked, 'neutral']);
 
-  if (format === 'work') lines.push('Heures travaillées : ' + fmt(worked));
-  lines.push(
-    'Heures supplémentaires avant déductions : ' + fmt(plus),
-    'Écarts à déduire du mois : ' + fmt(minus),
-    'Solde du mois après déductions : ' + fmt(plus - minus),
-    'Solde cumulé en fin de mois : ' + fmt(cumulative)
-  );
-
+  let section = {
+    title: 'Heures supplémentaires par jour',
+    empty: 'Aucune heure supplémentaire.',
+    rows: excess.map(([date, entry]) => ({date, details:[], amount:'+' + fmt(entry.d), tone:'credit'}))
+  };
   if (format === 'details') {
-    lines.push('', 'Détail des journées');
-    for (const [date, entry] of rows) {
-      const parts = [dayLabel(date), entry.k || 'Journée saisie'];
-      if (entry.k === 'Travail') {
-        if (entry.start && entry.end) parts.push(entry.start + ' → ' + entry.end);
-        parts.push(entry.pause ? 'Pause : oui (1 h)' : 'Pause : non');
-      }
-      parts.push('Travaillé : ' + fmt(Number(entry.w) || 0));
-      if (Number(entry.d) > 0) parts.push('Supplémentaires : +' + fmt(entry.d));
-      if (Number(entry.d) < 0) parts.push('Écart : ' + fmt(entry.d));
-      lines.push(parts.join(' · '));
-    }
-    if (!rows.length) lines.push('Aucune journée saisie.');
+    section = {
+      title: 'Détail des journées',
+      empty: 'Aucune journée saisie.',
+      rows: entries.map(([date, entry]) => {
+        const details = [entry.k || 'Journée saisie'];
+        if (entry.k === 'Travail') {
+          if (entry.start && entry.end) details.push(entry.start + ' → ' + entry.end);
+          details.push(entry.pause ? 'Pause : oui (1 h)' : 'Pause : non');
+        }
+        details.push('Travaillé : ' + fmt(Number(entry.w) || 0));
+        if (Number(entry.d) > 0) details.push('Supplémentaires : +' + fmt(entry.d));
+        if (Number(entry.d) < 0) details.push('Écart : ' + fmt(entry.d));
+        return {date, details};
+      })
+    };
   } else if (format === 'work') {
-    lines.push('', 'Heures travaillées et supplémentaires par jour');
-    for (const [date, entry] of rows) {
-      lines.push(dayLabel(date) + ' · ' + fmt(Number(entry.w) || 0) +
-        (Number(entry.d) > 0 ? ' · +' + fmt(entry.d) + ' supplémentaires' : ''));
-    }
-    if (!rows.length) lines.push('Aucune journée saisie.');
-  } else {
-    lines.push('', 'Heures supplémentaires par jour');
-    for (const [date, entry] of excess) lines.push(dayLabel(date) + ' · +' + fmt(entry.d));
-    if (!excess.length) lines.push('Aucune heure supplémentaire.');
+    section = {
+      title: 'Heures travaillées et supplémentaires par jour',
+      empty: 'Aucune journée saisie.',
+      rows: entries.map(([date, entry]) => ({
+        date,
+        details: Number(entry.d) > 0 ? ['+' + fmt(entry.d) + ' supplémentaires'] : [],
+        amount: fmt(Number(entry.w) || 0)
+      }))
+    };
   }
 
-  lines.push('', 'Détail des déductions');
-  for (const [date, entry] of deficits) {
-    const actual = Number(entry.w) || 0;
-    const target = Number.isFinite(entry.t) ? entry.t : actual - Number(entry.d);
-    const reason = entry.k === 'Absence' ? 'Absence' : 'Objectif journalier non atteint';
-    lines.push(dayLabel(date) + ' · ' + fmt(entry.d) + ' · ' + reason +
-      ' · ' + fmt(actual) + ' travaillées sur ' + fmt(target));
+  const deductions = {
+    title: 'Détail des déductions',
+    empty: 'Aucune déduction.',
+    rows: deficits.map(([date, entry]) => {
+      const actual = Number(entry.w) || 0;
+      const target = Number.isFinite(entry.t) ? entry.t : actual - Number(entry.d);
+      return {
+        date, amount:fmt(entry.d), tone:'debit',
+        details: [entry.k === 'Absence' ? 'Absence' : 'Objectif journalier non atteint',
+          fmt(actual) + ' travaillées sur ' + fmt(target)]
+      };
+    })
+  };
+
+  const sections = [section, deductions];
+  const lines = [subject, '', ...totals.map(([label, amount]) => label + ' : ' + fmt(amount))];
+  for (const {title, empty, rows} of sections) {
+    lines.push('', title);
+    if (!rows.length) lines.push(empty);
+    for (const {date, amount, details} of rows) {
+      const day = date.split('-').reverse().join('/');
+      lines.push([day, amount, ...details].filter(Boolean).join(' · '));
+    }
   }
-  if (!deficits.length) lines.push('Aucune déduction.');
-  return {subject, body:lines.join('\n')};
+  return {subject, monthLabel, totals, sections, body:lines.join('\n')};
 }
 
-function updateReport() {
-  const report = monthlyReport($('month').value, $('monthlyReportFormat').value);
+function renderReportPreview({monthLabel, totals, sections}) {
+  const heading = previewElement('header', '', 'report-document-header');
+  heading.append(
+    previewElement('h3', monthLabel),
+    previewElement('span', 'Heure travaillée', 'report-document-brand')
+  );
+
+  const summary = previewElement('dl', '', 'report-totals');
+  for (const [label, amount, tone] of totals) {
+    const item = previewElement('div', '', 'report-total ' + tone);
+    item.append(previewElement('dt', label), previewElement('dd', fmt(amount)));
+    if (tone === 'total' && amount < 0) item.classList.add('debit');
+    summary.append(item);
+  }
+
+  const fragment = document.createDocumentFragment();
+  fragment.append(heading, summary);
+  for (const {title, empty, rows} of sections) {
+    const section = previewElement('section', '', 'report-section');
+    section.append(previewElement('h4', title));
+    if (!rows.length) section.append(previewElement('p', empty, 'report-empty'));
+    else {
+      const list = previewElement('ul', '', 'report-rows');
+      for (const {date, details, amount, tone} of rows) {
+        const row = previewElement('li', '', 'report-row');
+        const day = previewElement('time', date.split('-').reverse().join('/'));
+        day.dateTime = date;
+        row.append(day);
+        if (details.length) row.append(previewElement('span', details.join(' · '), 'report-row-details'));
+        if (amount) row.append(previewElement('strong', amount, 'report-row-amount ' + (tone || '')));
+        list.append(row);
+      }
+      section.append(list);
+    }
+    fragment.append(section);
+  }
+  reportPreview.replaceChildren(fragment);
+  reportPreview.scrollTop = 0;
+}
+
+function setReportMailto() {
   const recipient = $('monthlyReportEmail').value.trim();
   $('monthlyReportMail').href = 'mailto:' + encodeURIComponent(recipient).replace('%40', '@') +
     '?subject=' + encodeURIComponent(report.subject) +
     '&body=' + encodeURIComponent(report.body.replaceAll('\n', '\r\n'));
+}
+
+function updateReport() {
+  report = monthlyReport($('month').value, $('monthlyReportFormat').value);
+  renderReportPreview(report);
   reportText.value = report.body;
-  return report;
+  setReportMailto();
 }
 
 $('openMonthlyReport').onclick = () => {
@@ -130,12 +201,15 @@ $('openMonthlyReport').onclick = () => {
 $('monthlyReportFormat').onchange = updateReport;
 $('closeMonthlyReport').onclick = () => reportDialog.close();
 reportDialog.addEventListener('close', () => {
+  report = undefined;
+  reportPreview.replaceChildren();
+  $('monthlyReportPlain').open = false;
   reportText.value = '';
   $('monthlyReportMail').removeAttribute('href');
   $('monthlyReportEmail').value = '';
   $('monthlyReportFeedback').textContent = '';
 });
-$('monthlyReportEmail').oninput = updateReport;
+$('monthlyReportEmail').oninput = setReportMailto;
 reportForm.onsubmit = event => {
   event.preventDefault();
   $('monthlyReportMail').click();
@@ -145,19 +219,18 @@ $('monthlyReportMail').onclick = event => {
     event.preventDefault();
     return;
   }
-  updateReport();
+  setReportMailto();
   $('monthlyReportFeedback').textContent = 'Le brouillon s’ouvre dans votre messagerie. Vous pourrez le vérifier et l’envoyer.';
 };
 $('downloadMonthlyReport').onclick = () => {
-  const {body} = updateReport();
-  download('releve-heures-' + $('month').value + '.txt', body, 'text/plain;charset=utf-8');
+  download('releve-heures-' + $('month').value + '.txt', report.body, 'text/plain;charset=utf-8');
 };
 $('copyMonthlyReport').onclick = async () => {
-  const {body} = updateReport();
   try {
-    await navigator.clipboard.writeText(body);
+    await navigator.clipboard.writeText(report.body);
     $('monthlyReportFeedback').textContent = 'Relevé copié.';
   } catch {
+    $('monthlyReportPlain').open = true;
     reportText.select();
     $('monthlyReportFeedback').textContent = 'Le relevé est sélectionné. Copiez-le pour le coller dans votre message.';
   }

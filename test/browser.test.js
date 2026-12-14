@@ -445,6 +445,12 @@ test('le relevé mensuel conserve les pauses et détaille les déductions dans l
   await page.locator('#month').fill('2026-12');
   await page.locator('#openMonthlyReport').click();
   const report = page.locator('#monthlyReportText');
+  const preview = page.locator('#monthlyReportPreview');
+  assert.equal(await preview.getByRole('heading', { name: 'décembre 2026' }).count(), 1);
+  assert.match(await preview.locator('.report-total.debit').first().textContent(), /9 h 00/);
+  assert.equal(await preview.locator('.report-row-amount.debit').allTextContents().then(values => values.join(', ')), '−1 h 00, −8 h 00');
+  assert.equal(await preview.evaluate(element => element.scrollWidth <= element.clientWidth), true);
+  assert.equal(await report.isVisible(), false);
   const extra = await report.inputValue();
   assert.match(extra, /Heures supplémentaires avant déductions : 0 h 45/);
   assert.match(extra, /Écarts à déduire du mois : 9 h 00/);
@@ -455,6 +461,8 @@ test('le relevé mensuel conserve les pauses et détaille les déductions dans l
 
   await page.locator('#monthlyReportFormat').selectOption('details');
   const details = await report.inputValue();
+  assert.ok(await preview.getByText(/08:00 → 17:45 · Pause : oui/).isVisible());
+  assert.ok(await preview.getByText(/Objectif journalier non atteint/).isVisible());
   assert.match(details, /08:00 → 17:45 · Pause : oui \(1 h\)/);
   assert.match(details, /08:00 → 15:00 · Pause : non/);
   await page.locator('#monthlyReportEmail').fill('test+releve@example.com');
@@ -470,5 +478,6 @@ test('le relevé mensuel conserve les pauses et détaille les déductions dans l
   assert.match(totals, /03\/12\/2026 · −8 h 00 · Absence/);
   await page.locator('#closeMonthlyReport').click();
   await page.locator('#monthlyReport').waitFor({ state: 'hidden' });
-  assert.equal(await report.inputValue(), '');
+  await page.waitForFunction(() => document.getElementById('monthlyReportText').value === '');
+  assert.equal(await preview.locator('time').count(), 0);
 });
