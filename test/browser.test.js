@@ -376,7 +376,7 @@ test('un visiteur saisit ses heures localement et choisit un thème manuel ou au
   assert.equal(await page.locator('#end').inputValue(), '16:00');
 });
 
-test('les notes de version récentes et anciennes sont consultables hors ligne', { timeout: 60000 }, async t => {
+test('seules les notes de la dernière mise à jour sont affichées, même hors ligne', { timeout: 60000 }, async t => {
   const { device, url } = await start(t);
   const page = await device('Pixel 7', { pwa: true });
   await page.goto(url);
@@ -390,10 +390,10 @@ test('les notes de version récentes et anciennes sont consultables hors ligne',
   const recent = history.locator('details[open] > summary').filter({ hasText: 'Relevé mensuel et connexion' });
   assert.equal(await recent.locator('.release-version').textContent(), 'Version 1');
   assert.ok(await history.getByText(/Date et durée des heures supplémentaires en vert/).isVisible());
-  const legacy = history.getByText('Version 1.6', { exact: true });
-  await legacy.click();
-  assert.ok(await history.getByText('Calendrier placé en priorité.', { exact: true }).isVisible());
-  assert.ok(await history.getByText('Version 1.0', { exact: true }).isVisible());
+  assert.equal(await history.locator('.release-entry').count(), 1);
+  assert.equal(await history.locator('.release-previous').textContent(), 'Version précédente : 1 · Accès visiteur et thème automatique');
+  assert.equal(await history.getByText('Thème clair ou sombre selon l’heure locale, avec le choix d’un réglage manuel.', { exact: true }).count(), 0);
+  assert.equal(await history.getByText('Version 1.6', { exact: true }).count(), 0);
 });
 
 test('la balise Ads attend le consentement et compte une seule inscription confirmée', { timeout: 60000 }, async t => {
