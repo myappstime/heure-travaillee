@@ -203,6 +203,9 @@ test('migration 1.6, synchronisation et comptes séparés sur profils iPhone et 
   assert.equal(await iphone.locator('#workApp').isVisible(), false);
   await login(iphone, alice);
   await settings(iphone);
+  const memberRate = iphone.getByLabel('Taux horaire brut (€)', { exact: true });
+  assert.equal(await memberRate.inputValue(), '0');
+  assert.equal(await iphone.getByLabel('Majoration contractuelle (%)', { exact: true }).inputValue(), '25');
   await iphone.locator('#legacyImport').click();
   await iphone.waitForFunction(() => document.getElementById('legacyStatus').textContent.includes('Import enregistré dans ce compte'));
   assert.equal(backend.datasets.get(alice.id).payload.entries[day].interventions[0].photos[0], picture);
@@ -218,8 +221,19 @@ test('migration 1.6, synchronisation et comptes séparés sur profils iPhone et 
   await android.locator('#end').fill('17:00');
   await android.locator('#save').click();
   await settings(android);
+  const androidRate = android.getByLabel('Taux horaire brut (€)', { exact: true });
+  assert.equal(await androidRate.inputValue(), '21');
+  const contractSynced = android.waitForResponse(response => response.ok()
+    && response.url().includes('/rest/v1/ht_data')
+    && response.request().method() === 'PATCH'
+    && response.request().postDataJSON().payload.settings.rate === 22.35);
+  await androidRate.fill('22.35');
+  await android.locator('#saveContract').click();
+  await android.locator('#contractSaveStatus').getByText('Contrat enregistré sur cet appareil.', { exact: true }).waitFor();
+  await contractSynced;
   await synchronized(android);
   await synchronized(iphone);
+  await iphone.waitForFunction(() => document.querySelector('#fields input').value === '22.35');
   await iphone.locator('[data-tab=today]').click();
   await iphone.locator('#day').fill(day);
   assert.equal(await iphone.locator('#end').inputValue(), '17:00');
@@ -229,6 +243,7 @@ test('migration 1.6, synchronisation et comptes séparés sur profils iPhone et 
   await iphone.locator('#authForm').waitFor();
   await login(iphone, bob);
   await settings(iphone);
+  assert.equal(await memberRate.inputValue(), '0');
   assert.equal(await iphone.locator('#legacyPanel').isVisible(), false);
   await iphone.locator('[data-tab=today]').click();
   await iphone.locator('#day').fill(day);
@@ -350,6 +365,11 @@ test('un visiteur saisit ses heures localement et choisit un thème manuel ou au
   await page.locator('#end').fill('16:00');
   await page.locator('#save').click();
   await settings(page);
+  const visitorRate = page.getByLabel('Taux horaire brut (€)', { exact: true });
+  assert.equal(await visitorRate.inputValue(), '0');
+  await visitorRate.fill('18.75');
+  await page.locator('#saveContract').click();
+  await page.locator('#contractSaveStatus').getByText('Contrat enregistré sur cet appareil.', { exact: true }).waitFor();
   await page.locator('#themeMode').selectOption('light');
   assert.equal(await page.locator('body.dark').count(), 0);
   await page.locator('#themeMode').selectOption('auto');
@@ -365,6 +385,7 @@ test('un visiteur saisit ses heures localement et choisit un thème manuel ou au
   await page.locator('#day').fill('2026-12-14');
   assert.equal(await page.locator('#end').inputValue(), '16:00');
   await settings(page);
+  assert.equal(await visitorRate.inputValue(), '18.75');
   await page.locator('#signOut').click();
   await login(page, bob);
   assert.equal(await page.locator('#inboxBell').isVisible(), true);
@@ -387,12 +408,12 @@ test('seules les notes de la dernière mise à jour sont affichées, même hors 
   await settings(page);
   await page.locator('#releaseNotes > summary').click();
   const history = page.locator('#releaseHistory');
-  const recent = history.locator('details[open] > summary').filter({ hasText: 'Relevé mensuel et connexion' });
+  const recent = history.locator('details[open] > summary').filter({ hasText: 'Valeurs par défaut et enregistrement du contrat' });
   assert.equal(await recent.locator('.release-version').textContent(), 'Version 1');
-  assert.ok(await history.getByText(/Date et durée des heures supplémentaires en vert/).isVisible());
+  assert.ok(await history.getByText(/Le taux horaire brut est initialisé à 0 €/).isVisible());
   assert.equal(await history.locator('.release-entry').count(), 1);
-  assert.equal(await history.locator('.release-previous').textContent(), 'Version précédente : 1 · Accès visiteur et thème automatique');
-  assert.equal(await history.getByText('Thème clair ou sombre selon l’heure locale, avec le choix d’un réglage manuel.', { exact: true }).count(), 0);
+  assert.equal(await history.locator('.release-previous').textContent(), 'Version précédente : 1 · Relevé mensuel et connexion');
+  assert.equal(await history.getByText(/Date et durée des heures supplémentaires en vert/).count(), 0);
   assert.equal(await history.getByText('Version 1.6', { exact: true }).count(), 0);
 });
 

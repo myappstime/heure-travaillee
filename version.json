@@ -3,6 +3,14 @@
   "history": [
     {
       "version": "1",
+      "title": "Valeurs par défaut et enregistrement du contrat",
+      "details": [
+        "Le taux horaire brut est initialisé à 0 € pour les nouveaux utilisateurs, qui peuvent saisir le taux de leur contrat.",
+        "Dans Réglages, le bouton « Enregistrer mon contrat » permet de sauvegarder les réglages et confirme leur enregistrement. Pour les membres, les réglages se synchronisent entre appareils."
+      ]
+    },
+    {
+      "version": "1",
       "title": "Relevé mensuel et connexion",
       "details": [
         "Trois formats de relevé à envoyer par e-mail : heures supplémentaires et déductions, détail des journées et des pauses, heures travaillées puis supplémentaires.",
