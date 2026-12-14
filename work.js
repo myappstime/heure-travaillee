@@ -33,7 +33,7 @@ $('releaseNotes').addEventListener('toggle', async event => {
   try {
     const response = await fetch('./version.json');
     if (!response.ok) throw Error();
-    const { history: [release] } = await response.json();
+    const { history: [release, previous] } = await response.json();
     if (!release) {
       message.textContent = 'Aucune note de version disponible.';
       return;
@@ -53,7 +53,12 @@ $('releaseNotes').addEventListener('toggle', async event => {
       item.textContent = description;
       list.append(item);
     }
-    section.append(summary, list);
+    section.append(summary);
+    if (previous) {
+      const previousLabel = 'Version précédente : ' + previous.version + (previous.title ? ' · ' + previous.title : '');
+      section.append(previewElement('p', previousLabel, 'release-previous'));
+    }
+    section.append(list);
     history.replaceChildren(section);
     message.textContent = '';
   } catch {

@@ -391,6 +391,8 @@ test('seules les notes de la dernière mise à jour sont affichées, même hors 
   assert.equal(await recent.locator('.release-version').textContent(), 'Version 1');
   assert.ok(await history.getByText(/Date et durée des heures supplémentaires en vert/).isVisible());
   assert.equal(await history.locator('.release-entry').count(), 1);
+  assert.equal(await history.locator('.release-previous').textContent(), 'Version précédente : 1 · Accès visiteur et thème automatique');
+  assert.equal(await history.getByText('Thème clair ou sombre selon l’heure locale, avec le choix d’un réglage manuel.', { exact: true }).count(), 0);
   assert.equal(await history.getByText('Version 1.6', { exact: true }).count(), 0);
 });
 
