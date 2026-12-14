@@ -376,6 +376,26 @@ test('un visiteur saisit ses heures localement et choisit un thème manuel ou au
   assert.equal(await page.locator('#end').inputValue(), '16:00');
 });
 
+test('les notes de version récentes et anciennes sont consultables hors ligne', { timeout: 60000 }, async t => {
+  const { device, url } = await start(t);
+  const page = await device('Pixel 7', { pwa: true });
+  await page.goto(url);
+  await page.locator('#authGuest').click();
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await page.context().setOffline(true);
+  await page.reload();
+  await settings(page);
+  await page.locator('#releaseNotes > summary').click();
+  const history = page.locator('#releaseHistory');
+  const recent = history.locator('details[open] > summary').filter({ hasText: 'Relevé mensuel et connexion' });
+  assert.equal(await recent.locator('.release-version').textContent(), 'Version 1');
+  assert.ok(await history.getByText(/Date et durée des heures supplémentaires en vert/).isVisible());
+  const legacy = history.getByText('Version 1.6', { exact: true });
+  await legacy.click();
+  assert.ok(await history.getByText('Calendrier placé en priorité.', { exact: true }).isVisible());
+  assert.ok(await history.getByText('Version 1.0', { exact: true }).isVisible());
+});
+
 test('la balise Ads attend le consentement et compte une seule inscription confirmée', { timeout: 60000 }, async t => {
   const { device, url } = await start(t);
   const page = await device('Pixel 7');
@@ -416,4 +436,71 @@ test('la balise Ads attend le consentement et compte une seule inscription confi
   await page.reload();
   await page.locator('#workApp').waitFor();
   assert.deepEqual(await conversions(), []);
+});
+
+test('le relevé mensuel conserve les pauses et détaille les déductions dans le brouillon', { timeout: 60000 }, async t => {
+  const { backend, device, url } = await start(t);
+  const worked = { k: 'Travail', w: 525, d: 45, t: 480, start: '08:00', end: '17:45', pause: true };
+  backend.datasets.set(alice.id, {
+    revision: 1,
+    payload: {
+      entries: {
+        '2026-11-30': { ...worked, w: 540, d: 60 },
+        '2026-12-01': worked,
+        '2026-12-02': { ...worked, w: 420, d: -60, start: '08:00', end: '15:00', pause: false },
+        '2026-12-03': { k: 'Absence', w: 0, d: -480, t: 480, pause: false }
+      },
+      settings: {},
+      pause: true
+    }
+  });
+  const page = await device('iPhone 13');
+  await page.goto(url);
+  await page.locator('#authForm').waitFor();
+  assert.ok(await page.locator('#authSubmit').isVisible());
+  assert.ok(await page.locator('#authGuest').isVisible());
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  await login(page, alice);
+  await page.locator('[data-tab=history]').click();
+  await page.locator('#month').fill('2026-12');
+  await page.locator('#openMonthlyReport').click();
+  const report = page.locator('#monthlyReportText');
+  const preview = page.locator('#monthlyReportPreview');
+  assert.equal(await preview.getByRole('heading', { name: 'décembre 2026' }).count(), 1);
+  assert.match(await preview.locator('.report-total.debit').first().textContent(), /9 h 00/);
+  assert.equal(await preview.locator('.report-row-amount.debit').allTextContents().then(values => values.join(', ')), '−1 h 00, −8 h 00');
+  assert.equal(await preview.evaluate(element => element.scrollWidth <= element.clientWidth), true);
+  assert.equal(await report.isVisible(), false);
+  const extra = await report.inputValue();
+  assert.match(extra, /Heures supplémentaires avant déductions : 0 h 45/);
+  assert.match(extra, /Écarts à déduire du mois : 9 h 00/);
+  assert.match(extra, /Solde cumulé en fin de mois : −7 h 15/);
+  assert.match(extra, /02\/12\/2026 · −1 h 00 · Objectif journalier non atteint · 7 h 00 travaillées sur 8 h 00/);
+  assert.match(extra, /03\/12\/2026 · −8 h 00 · Absence/);
+  assert.doesNotMatch(extra, /30\/11\/2026/);
+
+  await page.locator('#monthlyReportFormat').selectOption('details');
+  const details = await report.inputValue();
+  assert.ok(await preview.getByText(/08:00 → 17:45 · Pause : oui/).isVisible());
+  assert.equal(await preview.locator('time.credit').getAttribute('datetime'), '2026-12-01');
+  assert.equal(await preview.locator('.report-row-details strong.credit').textContent(), 'Supplémentaires : +0 h 45');
+  assert.equal(await preview.locator('time[datetime="2026-12-02"].credit').count(), 0);
+  assert.ok(await preview.getByText(/Objectif journalier non atteint/).isVisible());
+  assert.match(details, /08:00 → 17:45 · Pause : oui \(1 h\)/);
+  assert.match(details, /08:00 → 15:00 · Pause : non/);
+  await page.locator('#monthlyReportEmail').fill('test+releve@example.com');
+  const mailto = new URL(await page.locator('#monthlyReportMail').getAttribute('href'));
+  assert.equal(decodeURIComponent(mailto.pathname), 'test+releve@example.com');
+  assert.match(mailto.searchParams.get('subject'), /décembre 2026/);
+  assert.equal(mailto.searchParams.get('body').replaceAll('\r\n', '\n'), details);
+
+  await page.locator('#monthlyReportFormat').selectOption('work');
+  const totals = await report.inputValue();
+  assert.match(totals, /Heures travaillées : 15 h 45\nHeures supplémentaires/);
+  assert.match(totals, /01\/12\/2026 · 8 h 45 · \+0 h 45 supplémentaires/);
+  assert.match(totals, /03\/12\/2026 · −8 h 00 · Absence/);
+  await page.locator('#closeMonthlyReport').click();
+  await page.locator('#monthlyReport').waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => document.getElementById('monthlyReportText').value === '');
+  assert.equal(await preview.locator('time').count(), 0);
 });

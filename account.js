@@ -68,7 +68,7 @@ function authMode(next, message = '') {
   el('authLogin').hidden = !['signup', 'forgot'].includes(next);
   el('authSignup').hidden = next !== 'login';
   el('authForgot').hidden = next !== 'login';
-  el('authGuest').hidden = next === 'recovery';
+  el('authVisit').hidden = next === 'recovery';
   el('authLogout').hidden = !['suspended', 'unavailable', 'recovery'].includes(next);
   el('authResend').hidden = next !== 'login' || !emailAction;
   notify(message);
