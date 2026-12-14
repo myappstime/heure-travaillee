@@ -44,6 +44,125 @@ function seasonRender(){const k=$('seasonMode').value==='auto'?autoSeason():$('s
 async function refreshWeather(){if($('workApp').hidden||!$('weatherEnabled').checked||weatherBusy)return;weatherBusy=true;const epoch=weatherEpoch;try{const pos=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,no,{timeout:15000,maximumAge:300000}));const lat=pos.coords.latitude.toFixed(2),lon=pos.coords.longitude.toFixed(2);const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m&timezone=auto');if(!r.ok)throw Error();const j=await r.json();let city='Position GPS';try{const g=await fetch('https://data.geopf.fr/geocodage/reverse?lon='+lon+'&lat='+lat+'&limit=1');const a=await g.json();city=a.features?.[0]?.properties?.city||city}catch{}if(epoch!==weatherEpoch||!$('weatherEnabled').checked)return;weather={current:j.current,city,at:Date.now()};seasonRender()}catch{if(epoch===weatherEpoch&&$('weatherEnabled').checked){$('weatherCity').textContent=weather?'Dernière météo connue · '+weather.city:'Météo indisponible / GPS refusé'}}finally{weatherBusy=false}}
 $('seasonMode').onchange=()=>{savePreference('season',$('seasonMode').value);seasonRender()};$('seasonIntensity').onchange=()=>{savePreference('intensity',$('seasonIntensity').value);seasonRender()};$('weatherEnabled').onchange=()=>{savePreference('weather',$('weatherEnabled').checked);seasonRender();refreshWeather()};$('weatherToggle').onclick=()=>{const d=$('weatherDetails');d.hidden=!d.hidden;$('weatherToggle').setAttribute('aria-expanded',String(!d.hidden))};$('weatherRefresh').onclick=refreshWeather;seasonRender();refreshWeather();setInterval(()=>{if(!document.hidden){seasonRender();refreshWeather()}},900000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){seasonRender();if(!weather||Date.now()-weather.at>=900000)refreshWeather()}});
 
+const reportForm = $('monthlyReportForm');
+const reportDialog = $('monthlyReport');
+const reportText = $('monthlyReportText');
+
+function monthlyReport(month, format) {
+  const rows = monthRows(month).filter(([, entry]) => !entry.automatic);
+  const worked = rows.reduce((total, [, entry]) => total + (Number(entry.w) || 0), 0);
+  const excess = rows.filter(([, entry]) => Number(entry.d) > 0);
+  const deficits = rows.filter(([, entry]) => Number(entry.d) < 0);
+  const plus = excess.reduce((total, [, entry]) => total + Number(entry.d), 0);
+  const minus = deficits.reduce((total, [, entry]) => total - Number(entry.d), 0);
+  const cumulative = balance(Object.entries(state.entries), month).net;
+  const monthLabel = new Intl.DateTimeFormat('fr-FR', {month:'long', year:'numeric'})
+    .format(new Date(month + '-01T12:00:00'));
+  const subject = 'Relevé d’heures · ' + monthLabel;
+  const dayLabel = date => date.split('-').reverse().join('/');
+  const lines = [subject, ''];
+
+  if (format === 'work') lines.push('Heures travaillées : ' + fmt(worked));
+  lines.push(
+    'Heures supplémentaires avant déductions : ' + fmt(plus),
+    'Écarts à déduire du mois : ' + fmt(minus),
+    'Solde du mois après déductions : ' + fmt(plus - minus),
+    'Solde cumulé en fin de mois : ' + fmt(cumulative)
+  );
+
+  if (format === 'details') {
+    lines.push('', 'Détail des journées');
+    for (const [date, entry] of rows) {
+      const parts = [dayLabel(date), entry.k || 'Journée saisie'];
+      if (entry.k === 'Travail') {
+        if (entry.start && entry.end) parts.push(entry.start + ' → ' + entry.end);
+        parts.push(entry.pause ? 'Pause : oui (1 h)' : 'Pause : non');
+      }
+      parts.push('Travaillé : ' + fmt(Number(entry.w) || 0));
+      if (Number(entry.d) > 0) parts.push('Supplémentaires : +' + fmt(entry.d));
+      if (Number(entry.d) < 0) parts.push('Écart : ' + fmt(entry.d));
+      lines.push(parts.join(' · '));
+    }
+    if (!rows.length) lines.push('Aucune journée saisie.');
+  } else if (format === 'work') {
+    lines.push('', 'Heures travaillées et supplémentaires par jour');
+    for (const [date, entry] of rows) {
+      lines.push(dayLabel(date) + ' · ' + fmt(Number(entry.w) || 0) +
+        (Number(entry.d) > 0 ? ' · +' + fmt(entry.d) + ' supplémentaires' : ''));
+    }
+    if (!rows.length) lines.push('Aucune journée saisie.');
+  } else {
+    lines.push('', 'Heures supplémentaires par jour');
+    for (const [date, entry] of excess) lines.push(dayLabel(date) + ' · +' + fmt(entry.d));
+    if (!excess.length) lines.push('Aucune heure supplémentaire.');
+  }
+
+  lines.push('', 'Détail des déductions');
+  for (const [date, entry] of deficits) {
+    const actual = Number(entry.w) || 0;
+    const target = Number.isFinite(entry.t) ? entry.t : actual - Number(entry.d);
+    const reason = entry.k === 'Absence' ? 'Absence' : 'Objectif journalier non atteint';
+    lines.push(dayLabel(date) + ' · ' + fmt(entry.d) + ' · ' + reason +
+      ' · ' + fmt(actual) + ' travaillées sur ' + fmt(target));
+  }
+  if (!deficits.length) lines.push('Aucune déduction.');
+  return {subject, body:lines.join('\n')};
+}
+
+function updateReport() {
+  const report = monthlyReport($('month').value, $('monthlyReportFormat').value);
+  const recipient = $('monthlyReportEmail').value.trim();
+  $('monthlyReportMail').href = 'mailto:' + encodeURIComponent(recipient).replace('%40', '@') +
+    '?subject=' + encodeURIComponent(report.subject) +
+    '&body=' + encodeURIComponent(report.body.replaceAll('\n', '\r\n'));
+  reportText.value = report.body;
+  return report;
+}
+
+$('openMonthlyReport').onclick = () => {
+  if (!$('month').value) {
+    $('month').reportValidity();
+    return;
+  }
+  updateReport();
+  reportDialog.showModal();
+};
+$('monthlyReportFormat').onchange = updateReport;
+$('closeMonthlyReport').onclick = () => reportDialog.close();
+reportDialog.addEventListener('close', () => {
+  reportText.value = '';
+  $('monthlyReportMail').removeAttribute('href');
+  $('monthlyReportEmail').value = '';
+  $('monthlyReportFeedback').textContent = '';
+});
+$('monthlyReportEmail').oninput = updateReport;
+reportForm.onsubmit = event => {
+  event.preventDefault();
+  $('monthlyReportMail').click();
+};
+$('monthlyReportMail').onclick = event => {
+  if (!reportForm.reportValidity()) {
+    event.preventDefault();
+    return;
+  }
+  updateReport();
+  $('monthlyReportFeedback').textContent = 'Le brouillon s’ouvre dans votre messagerie. Vous pourrez le vérifier et l’envoyer.';
+};
+$('downloadMonthlyReport').onclick = () => {
+  const {body} = updateReport();
+  download('releve-heures-' + $('month').value + '.txt', body, 'text/plain;charset=utf-8');
+};
+$('copyMonthlyReport').onclick = async () => {
+  const {body} = updateReport();
+  try {
+    await navigator.clipboard.writeText(body);
+    $('monthlyReportFeedback').textContent = 'Relevé copié.';
+  } catch {
+    reportText.select();
+    $('monthlyReportFeedback').textContent = 'Le relevé est sélectionné. Copiez-le pour le coller dans votre message.';
+  }
+};
+
 const themeLabels = {auto:'Auto', light:'Clair', dark:'Sombre'};
 
 function themePreference() {
@@ -78,7 +197,7 @@ window.htWork={
   settingLabel:key=>labels[key],
   tab,
   hasDayDraft:()=>dayDraft,
-  busy:()=>dayDraft||document.activeElement?.matches('#workApp input, #workApp textarea, #workApp select')||$('photoViewer').open,
+  busy:()=>dayDraft||document.activeElement?.matches('#workApp input, #workApp textarea, #workApp select')||$('photoViewer').open||reportDialog.open,
   replace(next,{force=false}={}){
     const prefs=next.preferences||{};
     const copy=JSON.parse(JSON.stringify(next));
@@ -95,6 +214,7 @@ window.htWork={
     if($('weatherEnabled').checked&&!weather)refreshWeather();
   },
   clear(){
+    if(reportDialog.open)reportDialog.close();
     if($('photoViewer').open)$('photoViewer').close();
     ++weatherEpoch;gallery=[];$('photoFull').removeAttribute('src');weather=null;
     $('day').value=localDate();$('month').value=localDate().slice(0,7);
