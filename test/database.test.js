@@ -131,6 +131,7 @@ test('les cadeaux Premium et les vidéos confirmées respectent les droits et le
   await db.exec(await readFile(new URL('../supabase/migrations/20261213143011_version_1_multi_utilisateur.sql', import.meta.url), 'utf8'));
   await db.exec('create role service_role bypassrls');
   await db.exec(await readFile(new URL('../supabase/migrations/20261215200243_publicites_acces_premium.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/20261215201304_compteur_premium_prive.sql', import.meta.url), 'utf8'));
 
   await login('anon');
   await assert.rejects(query("select public.ht_credit_premium_video($1,'fake')", [alice]), { code: '42501' });
@@ -154,6 +155,14 @@ test('les cadeaux Premium et les vidéos confirmées respectent les droits et le
   assert.deepEqual(await credit(alice, 'view-1'), { accepted: false });
   assert.deepEqual(await query('select premium_until, confirmed_videos from public.ht_premium where user_id=$1', [alice]),
     { premium_until: null, confirmed_videos: 14 });
+  await login('authenticated', admin);
+  assert.equal(await query('select confirmed_videos from public.ht_premium where user_id=$1', [alice]), undefined);
+  assert.equal(await query('select confirmed_videos from public.ht_premium where user_id=$1', [bob]), undefined);
+  await assert.rejects(query('update public.ht_premium set premium_until=now() where user_id=$1', [alice]), { code: '42501' });
+  await login('authenticated', alice);
+  assert.deepEqual(await query('select confirmed_videos from public.ht_premium where user_id=$1', [alice]), { confirmed_videos: 14 });
+  assert.equal(await query('select confirmed_videos from public.ht_premium where user_id=$1', [bob]), undefined);
+  await login('service_role');
   assert.deepEqual(await credit(alice, 'view-15'), { accepted: true });
   assert.deepEqual(await credit(alice, 'view-16'), { accepted: false });
 
@@ -161,5 +170,5 @@ test('les cadeaux Premium et les vidéos confirmées respectent les droits et le
   assert.equal(await query('select premium_until from public.ht_premium where user_id=$1', [bob]), undefined);
   assert.deepEqual(await query('select premium_until > now() as live, confirmed_videos from public.ht_premium where user_id=$1', [alice]),
     { live: true, confirmed_videos: 0 });
-  assert.equal(await query('update public.ht_premium set premium_until=null where user_id=$1 returning user_id', [alice]), undefined);
+  await assert.rejects(query('update public.ht_premium set premium_until=null where user_id=$1 returning user_id', [alice]), { code: '42501' });
 });
