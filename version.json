@@ -3,6 +3,16 @@
   "history": [
     {
       "version": "1",
+      "title": "Navigation, météo et résumé des pauses",
+      "details": [
+        "Les flèches autour de la date permettent de passer au jour précédent ou suivant.",
+        "Le bandeau suit automatiquement la saison. La météo locale peut être activée depuis le bandeau, avec l’accord de l’utilisateur.",
+        "L’estimation mensuelle s’ouvre sur le mois en cours, indépendamment du mois choisi dans l’historique.",
+        "Les pauses non prises sont en rouge dans le relevé. Le résumé des pauses peut être préparé en brouillon par e-mail ou SMS."
+      ]
+    },
+    {
+      "version": "1",
       "title": "Application sans publicité",
       "details": [
         "Retrait de la balise Google Ads et de la mesure des inscriptions.",

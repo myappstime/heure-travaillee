@@ -159,12 +159,18 @@ async function start(t) {
   const backend = fixture();
   const url = 'http://127.0.0.1:' + server.address().port + '/heure-travaillee/';
   const errors = [];
-  async function device(profile, { pwa = false } = {}) {
+  async function device(profile, { pwa = false, weatherPrompt = false } = {}) {
     const engine = profile.startsWith('iPhone') ? safari : browser;
     const context = await engine.newContext({ ...devices[profile], serviceWorkers: pwa ? 'allow' : 'block' });
     await context.route(SUPABASE_URL + '/**', route =>
       context.htOffline ? route.abort('internetdisconnected') : backend.route(route));
     const page = await context.newPage();
+    if (!weatherPrompt) {
+      await page.addInitScript(() => {
+        localStorage.setItem('ht-weather-consent', 'yes');
+        navigator.geolocation.getCurrentPosition = (_success, fail) => fail({ code: 2 });
+      });
+    }
     page.on('pageerror', error => errors.push(error.message));
     page.on('dialog', dialog => dialog.accept());
     return page;
@@ -349,11 +355,13 @@ test('un visiteur saisit ses heures localement et choisit un thème manuel ou au
   await page.locator('#start').fill('08:00');
   await page.locator('#end').fill('16:00');
   await page.locator('#save').click();
-  await settings(page);
+  await page.locator('#theme').click();
   await page.locator('#themeMode').selectOption('light');
   assert.equal(await page.locator('body.dark').count(), 0);
   await page.locator('#themeMode').selectOption('auto');
   assert.ok(await page.locator('body.dark').count());
+  await page.locator('#appearanceDialog').getByRole('button', { name: 'Fermer' }).click();
+  await settings(page);
   await page.clock.setFixedTime(new Date('2026-12-14T12:00:00'));
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   assert.equal(await page.locator('body.dark').count(), 0);
@@ -376,6 +384,61 @@ test('un visiteur saisit ses heures localement et choisit un thème manuel ou au
   assert.equal(await page.locator('#end').inputValue(), '16:00');
 });
 
+test('la date, le mois en cours et la météo suivent les choix de l’utilisateur', { timeout: 60000 }, async t => {
+  const { device, url } = await start(t);
+  const page = await device('Pixel 7', { weatherPrompt: true });
+  let forecastRequests = 0;
+  await page.context().route('https://api.open-meteo.com/**', route => {
+    ++forecastRequests;
+    return route.fulfill({ json: { current: { temperature_2m: 12, weather_code: 0, is_day: 1 } } });
+  });
+  await page.context().route('https://data.geopf.fr/**', route => route.fulfill({ json: { features: [] } }));
+  await page.addInitScript(() => {
+    navigator.geolocation.getCurrentPosition = success => success({ coords: { latitude: 48.8, longitude: 2.3 } });
+  });
+  await page.clock.setFixedTime(new Date('2027-01-01T12:00:00'));
+  await page.goto(url);
+  await page.locator('#authGuest').click();
+  const prompt = page.locator('#weatherPermission');
+  await prompt.waitFor();
+  await prompt.getByRole('button', { name: 'Pas maintenant' }).click();
+  assert.equal(forecastRequests, 0);
+  assert.match(await page.locator('#seasonTitle').textContent(), /Joyeuses fêtes/);
+  await page.locator('#previousDay').click();
+  assert.equal(await page.locator('#day').inputValue(), '2026-12-31');
+  await page.locator('#nextDay').click();
+  assert.equal(await page.locator('#day').inputValue(), '2027-01-01');
+
+  await page.locator('[data-tab=history]').click();
+  await page.locator('#month').fill('2026-12');
+  await page.locator('[data-tab=pay]').click();
+  const payMonth = page.getByLabel('Mois en cours');
+  assert.equal(await payMonth.inputValue(), '2027-01');
+  await payMonth.fill('2026-11');
+  await page.locator('[data-tab=history]').click();
+  assert.equal(await page.locator('#month').inputValue(), '2026-12');
+  await page.locator('#openMonthlyReport').click();
+  await page.locator('#monthlyReportFormat').selectOption('pauses');
+  assert.match(await page.locator('#monthlyReportSms').getAttribute('href'), /^sms:\?body=/);
+  await page.locator('#closeMonthlyReport').click();
+
+  await page.reload();
+  await prompt.waitFor();
+  assert.equal(forecastRequests, 0);
+  await page.clock.setFixedTime(new Date('2027-07-14T12:00:00'));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  assert.match(await page.locator('#seasonTitle').textContent(), /Été/);
+  await prompt.getByRole('button', { name: 'Autoriser' }).click();
+  await page.locator('#weatherToggle').getByText(/12°/).waitFor();
+  assert.equal(forecastRequests, 1);
+  await page.reload();
+  await page.locator('#weatherToggle').getByText(/12°/).waitFor();
+  assert.equal(await prompt.isVisible(), false);
+  await page.locator('#weatherToggle').click();
+  await page.locator('#weatherDisable').click();
+  assert.equal(await page.evaluate(() => localStorage.getItem('ht-weather-consent')), null);
+});
+
 test('seules les notes de la dernière mise à jour sont affichées, même hors ligne', { timeout: 60000 }, async t => {
   const { device, url } = await start(t);
   const page = await device('Pixel 7', { pwa: true });
@@ -387,12 +450,12 @@ test('seules les notes de la dernière mise à jour sont affichées, même hors 
   await settings(page);
   await page.locator('#releaseNotes > summary').click();
   const history = page.locator('#releaseHistory');
-  const recent = history.locator('details[open] > summary').filter({ hasText: 'Application sans publicité' });
+  const recent = history.locator('details[open] > summary').filter({ hasText: 'Navigation, météo et résumé des pauses' });
   assert.equal(await recent.locator('.release-version').textContent(), 'Version 1');
-  assert.ok(await history.getByText(/Retrait de la balise Google Ads/).isVisible());
+  assert.ok(await history.getByText(/Les flèches autour de la date/).isVisible());
   assert.equal(await history.locator('.release-entry').count(), 1);
-  assert.equal(await history.locator('.release-previous').textContent(), 'Version précédente : 1 · Relevé mensuel et connexion');
-  assert.equal(await history.getByText(/Date et durée des heures supplémentaires en vert/).count(), 0);
+  assert.equal(await history.locator('.release-previous').textContent(), 'Version précédente : 1 · Application sans publicité');
+  assert.equal(await history.getByText(/Retrait de la balise Google Ads/).count(), 0);
   assert.equal(await history.getByText('Version 1.6', { exact: true }).count(), 0);
 });
 
@@ -470,6 +533,7 @@ test('le relevé mensuel conserve les pauses et détaille les déductions dans l
   assert.ok(await preview.getByText(/08:00 → 17:45 · Pause : oui/).isVisible());
   assert.equal(await preview.locator('time.credit').getAttribute('datetime'), '2026-12-01');
   assert.equal(await preview.locator('.report-row-details strong.credit').textContent(), 'Supplémentaires : +0 h 45');
+  assert.equal(await preview.locator('.report-row-details strong.debit').textContent(), 'Pause : non');
   assert.equal(await preview.locator('time[datetime="2026-12-02"].credit').count(), 0);
   assert.ok(await preview.getByText(/Objectif journalier non atteint/).isVisible());
   assert.match(details, /08:00 → 17:45 · Pause : oui \(1 h\)/);
@@ -480,7 +544,19 @@ test('le relevé mensuel conserve les pauses et détaille les déductions dans l
   assert.match(mailto.searchParams.get('subject'), /décembre 2026/);
   assert.equal(mailto.searchParams.get('body').replaceAll('\r\n', '\n'), details);
 
+  await page.locator('#monthlyReportFormat').selectOption('pauses');
+  const pauses = await report.inputValue();
+  assert.match(pauses, /Jours avec pause : 1\nJours sans pause : 1\nPauses déduites : 1 h 00/);
+  assert.match(pauses, /02\/12\/2026 · Pause : non/);
+  assert.doesNotMatch(pauses, /Absence|supplémentaires/);
+  const pauseMail = new URL(await page.locator('#monthlyReportMail').getAttribute('href'));
+  assert.equal(pauseMail.searchParams.get('body').replaceAll('\r\n', '\n'), pauses);
+  const sms = await page.locator('#monthlyReportSms').getAttribute('href');
+  assert.match(sms, /^sms:&body=/);
+  assert.equal(decodeURIComponent(sms.split('body=')[1]), pauses);
+
   await page.locator('#monthlyReportFormat').selectOption('work');
+  assert.equal(await page.locator('#monthlyReportSms').isVisible(), false);
   const totals = await report.inputValue();
   assert.match(totals, /Heures travaillées : 15 h 45\nHeures supplémentaires/);
   assert.match(totals, /01\/12\/2026 · 8 h 45 · \+0 h 45 supplémentaires/);

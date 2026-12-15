@@ -140,6 +140,7 @@ async function setup(session) {
     el('workApp').hidden = false;
     el('accountGate').hidden = true;
     work.tab('today');
+    work.startWeather();
     sync.refresh();
     support.badge();
   } catch (error) {
@@ -202,6 +203,7 @@ async function continueGuest() {
     el('workApp').hidden = false;
     el('accountGate').hidden = true;
     work.tab('today');
+    work.startWeather();
   } catch {
     guestMode = false;
     sessionStorage.removeItem(guestKey);
