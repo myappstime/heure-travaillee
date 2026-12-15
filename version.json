@@ -3,6 +3,13 @@
   "history": [
     {
       "version": "1",
+      "title": "Ville et arrondissement dans le bandeau météo",
+      "details": [
+        "Le bandeau météo indique la ville et, s’il est disponible, le numéro de l’arrondissement, par exemple Paris · 1er."
+      ]
+    },
+    {
+      "version": "1",
       "title": "Navigation, météo et résumé des pauses",
       "details": [
         "Les flèches autour de la date permettent de passer au jour précédent ou suivant.",
