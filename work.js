@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id), defaults={rate:17,base:151.67,extra:17.33,major:25,major2:50,ret:17.5,panier:0,trajet:0,transport:0,days:0,bonus:0,mon:8,tue:8,wed:8,thu:8,fri:7,sat:0,sun:0};const emptyState=()=>({settings:{...defaults},entries:{},pause:true,preferences:{}});let state=emptyState(),dayDraft=false;
 const persist=()=>window.htAccount.save(JSON.parse(JSON.stringify(state)));
-const localDate=()=>{let d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};$('day').value=localDate();$('month').value=localDate().slice(0,7);const fmt=m=>`${m<0?'−':''}${Math.floor(Math.abs(m)/60)} h ${String(Math.round(Math.abs(m)%60)).padStart(2,'0')}`;const euro=n=>n.toLocaleString('fr-FR',{style:'currency',currency:'EUR'});const isSaturday=d=>new Date(d+'T12:00:00').getDay()===6;const target=d=>isSaturday(d)?0:60*state.settings[['sun','mon','tue','wed','thu','fri','sat'][new Date(d+'T12:00:00').getDay()]];const mins=t=>{let [h,m]=t.split(':').map(Number);return h*60+m};function autoWeekend(d){return /^\d{4}-\d{2}-\d{2}$/.test(d)&&[0,6].includes(new Date(d+'T12:00:00').getDay())?{k:'Week-end',w:0,d:0,t:target(d),start:'00:00',end:'00:00',pause:false,interventions:[],automatic:true}:undefined}function entryFor(d){return state.entries[d]||autoWeekend(d)}function monthRows(month){if(!/^\d{4}-\d{2}$/.test(month))return [];const [y,m]=month.split('-').map(Number);return Array.from({length:new Date(y,m,0).getDate()},(_,i)=>{const d=month+'-'+String(i+1).padStart(2,'0');return [d,entryFor(d)]}).filter(([,e])=>e)}function calc(){let a=mins($('start').value),b=mins($('end').value),t=target($('day').value),k=$('kind').value,w=k==='Travail'?Math.max(0,b-a-(state.pause?60:0)):0;return {interventions:readSites(),mission:readSites()[0]?.name||'',siteAddress:readSites()[0]?.address||'',w,d:k==='Travail'||k==='Absence'?w-t:0,t,k,start:$('start').value,end:$('end').value,pause:state.pause}}function balance(rows,month){let plus=0,minus=0;for(const [d,e] of rows){if(d.slice(0,7)>month)continue;plus+=Math.max(0,e.d);minus+=Math.max(0,-e.d)}return {plus,minus,offset:Math.min(plus,minus),net:plus-minus}}function driving(){const month=$('month').value;return {days:0,hours:0,rate:0,add:false,...state.driving?.[month]}}function renderDriving(){const d=driving();$('driveMonth').value=$('month').value;for(const [id,k] of [['driveDays','days'],['driveHours','hours'],['driveRate','rate']])$(id).value=d[k];$('driveAdd').checked=d.add;const amount=d.days*d.hours*d.rate;$('driveTotal').textContent=fmt(Math.round(d.days*d.hours*60));$('driveGross').textContent=euro(amount);$('driveNet').textContent='Net estimé : '+euro(amount*(1-state.settings.ret/100));return d.add?amount:0}function entrySites(e){const list=Array.isArray(e?.interventions)?e.interventions.map(x=>({...x})): (e?.mission||e?.siteAddress)?[{name:e.mission||'',address:e.siteAddress||''}]:[];if(e?.note){if(!list.length)list.push({name:'',address:''});list[0].note=[list[0].note,e.note].filter(Boolean).join('\n');}return list;}
+const localDate=(d=new Date())=>{return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};$('day').value=localDate();$('month').value=localDate().slice(0,7);$('driveMonth').value=$('month').value;const fmt=m=>`${m<0?'−':''}${Math.floor(Math.abs(m)/60)} h ${String(Math.round(Math.abs(m)%60)).padStart(2,'0')}`;const euro=n=>n.toLocaleString('fr-FR',{style:'currency',currency:'EUR'});const isSaturday=d=>new Date(d+'T12:00:00').getDay()===6;const target=d=>isSaturday(d)?0:60*state.settings[['sun','mon','tue','wed','thu','fri','sat'][new Date(d+'T12:00:00').getDay()]];const mins=t=>{let [h,m]=t.split(':').map(Number);return h*60+m};function autoWeekend(d){return /^\d{4}-\d{2}-\d{2}$/.test(d)&&[0,6].includes(new Date(d+'T12:00:00').getDay())?{k:'Week-end',w:0,d:0,t:target(d),start:'00:00',end:'00:00',pause:false,interventions:[],automatic:true}:undefined}function entryFor(d){return state.entries[d]||autoWeekend(d)}function monthRows(month){if(!/^\d{4}-\d{2}$/.test(month))return [];const [y,m]=month.split('-').map(Number);return Array.from({length:new Date(y,m,0).getDate()},(_,i)=>{const d=month+'-'+String(i+1).padStart(2,'0');return [d,entryFor(d)]}).filter(([,e])=>e)}function calc(){let a=mins($('start').value),b=mins($('end').value),t=target($('day').value),k=$('kind').value,w=k==='Travail'?Math.max(0,b-a-(state.pause?60:0)):0;return {interventions:readSites(),mission:readSites()[0]?.name||'',siteAddress:readSites()[0]?.address||'',w,d:k==='Travail'||k==='Absence'?w-t:0,t,k,start:$('start').value,end:$('end').value,pause:state.pause}}function balance(rows,month){let plus=0,minus=0;for(const [d,e] of rows){if(d.slice(0,7)>month)continue;plus+=Math.max(0,e.d);minus+=Math.max(0,-e.d)}return {plus,minus,offset:Math.min(plus,minus),net:plus-minus}}function driving(){const month=$('driveMonth').value;return {days:0,hours:0,rate:0,add:false,...state.driving?.[month]}}function renderDriving(){const d=driving();for(const [id,k] of [['driveDays','days'],['driveHours','hours'],['driveRate','rate']])$(id).value=d[k];$('driveAdd').checked=d.add;const amount=d.days*d.hours*d.rate;$('driveTotal').textContent=fmt(Math.round(d.days*d.hours*60));$('driveGross').textContent=euro(amount);$('driveNet').textContent='Net estimé : '+euro(amount*(1-state.settings.ret/100));return d.add?amount:0}function entrySites(e){const list=Array.isArray(e?.interventions)?e.interventions.map(x=>({...x})): (e?.mission||e?.siteAddress)?[{name:e.mission||'',address:e.siteAddress||''}]:[];if(e?.note){if(!list.length)list.push({name:'',address:''});list[0].note=[list[0].note,e.note].filter(Boolean).join('\n');}return list;}
 function readSites(){return Array.from($('sites').children).map(c=>({name:c.querySelector('.sav-name').value.trim(),address:c.querySelector('.sav-address').value.trim(),note:c.querySelector('.sav-note').value,photos:[...c.photos],gps:c.gps||null})).filter(x=>x.name||x.address||x.note||x.photos.length||x.gps)}
 function compressPhoto(file){return new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{try{const scale=Math.min(1,1000/Math.max(img.width,img.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);resolve(canvas.toDataURL('image/jpeg',.65));}catch(e){reject(e)}finally{URL.revokeObjectURL(url)}};img.onerror=()=>{URL.revokeObjectURL(url);reject(Error('Image illisible'))};img.src=url;});}
 function showPhotos(c){const area=c.querySelector('.sav-photos');area.replaceChildren();c.photos.forEach((src,i)=>{if(!/^data:image\/jpeg;base64,/.test(src))return;const item=document.createElement('div'),img=document.createElement('img'),btn=document.createElement('button');img.src=src;img.alt='Photo '+(i+1);img.tabIndex=0;img.onclick=()=>openGallery(c.photos,i);img.onkeydown=e=>{if(e.key==='Enter')openGallery(c.photos,i)};btn.type='button';btn.className='alt';btn.textContent='Supprimer';btn.onclick=()=>{c.photos.splice(i,1);showPhotos(c);updateSite()};item.append(img,btn);area.append(item)});}
@@ -21,7 +21,7 @@ async function locateSite(c){
 }
 function addSite(data={}){const c=document.createElement('details');c.className='sav-card';c.open=!data.name&&!data.address&&!data.note&&!data.photos?.length;c.innerHTML='<summary class="sav-head"><span class="sav-number"></span><span class="sav-title"><strong></strong><small class="sav-meta">CHANTIER SAV</small></span><svg class="sav-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><span class="sav-preview"><span class="sav-preview-address"><svg class="premium-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0z"/><circle cx="12" cy="10" r="2"/></svg><span class="sav-address-text"></span></span><span class="sav-preview-tools"><span class="sav-preview-waze"><svg class="premium-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-8-8 18-2-8z"/></svg>Waze</span><span class="sav-preview-note"><svg class="premium-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 8h8m-8 4h8m-8 4h5"/></svg>Note</span><span class="sav-preview-photos"><svg class="premium-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="15" rx="3"/><circle cx="12" cy="13" r="4"/><path d="m8 6 2-3h4l2 3"/></svg><span class="sav-photo-count"></span></span></span></span></summary><div class="sav-body"><label>Nom du chantier<input class="sav-name" placeholder="Nom du chantier"></label><label>Adresse complète<input class="sav-address" placeholder="Rue, code postal, ville"></label><button type="button" class="alt sav-gps"><svg class="premium-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/><circle cx="12" cy="12" r="2"/></svg>Localiser le chantier</button><small class="sav-gps-status" aria-live="polite"></small><a class="sav-link" target="_blank" rel="noopener noreferrer" hidden></a><a class="waze" target="_blank" rel="noopener noreferrer" hidden>Ouvrir dans Waze ↗</a><label>Compte rendu de l’intervention<textarea class="sav-note" rows="4" placeholder="Travaux réalisés, constat, suite à prévoir…"></textarea></label><div class="sav-photo-actions"><label><svg class="premium-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="15" rx="3"/><circle cx="12" cy="13" r="4"/><path d="m8 6 2-3h4l2 3"/></svg>Prendre une photo<input class="sav-camera" type="file" accept="image/*" capture="environment"></label><label><svg class="premium-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="2"/><path d="m3 17 6-5 4 4 4-6 4 5"/></svg>Choisir des photos<input class="sav-gallery" type="file" accept="image/*" multiple></label></div><div class="sav-photos"></div><small class="sav-photo-status" aria-live="polite"></small><button type="button" class="alt sav-delete">Supprimer le chantier</button></div>';c.querySelector('.sav-preview-waze').onclick=e=>{e.preventDefault();e.stopPropagation();const a=c.querySelector('.sav-address').value.trim();if(a||c.gps)window.open(wazeURL(a,c.gps),'_blank','noopener,noreferrer');else{c.open=true;c.querySelector('.sav-address').focus()}};c.querySelector('.sav-name').value=data.name||'';c.querySelector('.sav-address').value=data.address||'';c.gps=data.gps||null;c.querySelector('.sav-gps-status').textContent=c.gps?'Précision GPS estimée : '+Math.ceil(c.gps.accuracy)+' m':'';c.querySelector('.sav-gps').onclick=()=>{dayDraft=true;return locateSite(c)};c.querySelector('.sav-address').addEventListener('input',()=>{c.gps=null;c.querySelector('.sav-gps-status').textContent='Adresse modifiée manuellement.'});c.photos=Array.isArray(data.photos)?[...data.photos]:[];c.querySelector('.sav-note').value=data.note||'';showPhotos(c);for(const input of c.querySelectorAll('input[type=file]'))input.onchange=async()=>{dayDraft=true;const files=Array.from(input.files),status=c.querySelector('.sav-photo-status');input.value='';c.pending=(c.pending||0)+1;status.textContent='Traitement des photos…';try{for(const file of files)c.photos.push(await compressPhoto(file));status.textContent='Photos prêtes à enregistrer.';}catch{status.textContent='Une photo n’a pas pu être lue. Essaie une image JPEG.';}finally{c.pending--;showPhotos(c);updateSite()}};c.addEventListener('input',updateSite);c.querySelector('.sav-delete').onclick=()=>{if(confirm('Supprimer ce chantier et ses photos de la journée ?')){dayDraft=true;c.remove();updateSite()}};$('sites').append(c);c.addEventListener('toggle',()=>{if(c.open)for(const other of $('sites').children)if(other!==c)other.open=false});updateSite();}
 $('addSite').onclick=()=>{dayDraft=true;for(const c of $('sites').children)c.open=false;addSite();$('sites').lastElementChild.querySelector('input').focus()};
-function render(){updateSite();let c=calc();updateDayProgress();$('worked').textContent=fmt(c.w);$('dailyGross').textContent='≈ '+euro(c.w/60*state.settings.rate)+' brut (base)';$('dailyNet').textContent='≈ '+euro(c.w/60*state.settings.rate*(1-state.settings.ret/100))+' net estimé';const saturday=isSaturday($('day').value)&&c.k==='Travail';const prior=Object.entries(state.entries).filter(([d])=>d<$('day').value).reduce((a,[d,e])=>a+e.d,0);const recovered=saturday?Math.min(c.w,Math.max(0,-prior)):0;$('dailyPlus').textContent=fmt(Math.max(0,c.d-recovered));$('satComp').textContent=saturday?'Heures dues compensées : '+fmt(recovered):'';$('dailyMinus').textContent=fmt(Math.max(0,-c.d));$('delta').textContent=fmt(c.d);$('pause').setAttribute('aria-pressed',String(state.pause));$('pauseLabel').textContent=state.pause?'Pause activée':'Pause désactivée';$('pauseDetail').textContent=state.pause?'1 heure déduite':'Aucune pause déduite';let s=state.settings,g=s.rate*(s.base+s.extra*(1+s.major/100))+s.bonus+renderDriving();$('gross').textContent=euro(g);$('net').textContent=euro(g*(1-s.ret/100));$('detail').replaceChildren();for(const [label,value] of [['Salaire de base',s.rate*s.base],['Heures supplémentaires contractuelles',s.rate*s.extra*(1+s.major/100)],['Primes brutes',s.bonus],['Conduite ajoutée',driving().add?driving().days*driving().hours*driving().rate:0],['Indemnités (hors total)',(s.panier+s.trajet+s.transport)*s.days]]){const row=document.createElement('div'),l=document.createElement('span'),v=document.createElement('strong');l.textContent=label;v.textContent=euro(value);row.append(l,v);$('detail').append(row)};let rows=Object.entries(state.entries).sort(),month=$('month').value,cur=monthRows(month);$('plus').textContent=fmt(cur.reduce((a,[d,e])=>a+Math.max(0,e.d),0));$('minus').textContent=fmt(cur.reduce((a,[d,e])=>a+Math.max(0,-e.d),0));const bal=balance(rows,month);$('carry').textContent=fmt(bal.net);$('remainingPlus').textContent=fmt(Math.max(0,bal.net));$('remainingMinus').textContent=fmt(Math.max(0,-bal.net));$('offsetDetail').textContent='Total compensé : '+fmt(bal.offset)+' • Report automatique entre les mois.';$('payBalance').textContent=fmt(bal.net);const br=bal.net/60*s.rate*(bal.net>0?1+s.major/100:1);$('balanceGross').textContent=euro(br);$('balanceNet').textContent=euro(br*(1-s.ret/100));$('balanceRate').textContent='Valorisation indicative : '+euro(s.rate*(bal.net>0?1+s.major/100:1))+'/h brut, hors paie contractuelle.';for(const id of ['payBalance','balanceGross','balanceNet'])$(id).className=(id==='payBalance'?'big ':'')+(bal.net<0?'negative':bal.net>0?'positive':'');drawCalendar(month);$('entries').replaceChildren();for(let [d,e] of cur){let el=document.createElement('article');el.textContent=`${d} • ${e.k} • ${e.start} → ${e.end} • Pause ${e.pause?'1 h':'0 h'} • ${fmt(e.w)} • solde ${fmt(e.d)} `;for(const site of entrySites(e)){const line=document.createElement('div');line.textContent=site.name||'Intervention SAV';if(site.address||site.gps){let a=document.createElement('a');a.textContent=(site.address||'Position GPS')+' ↗ Waze';a.href=wazeURL(site.address,site.gps);a.target='_blank';a.rel='noopener noreferrer';a.style.display='block';line.append(a)}if(site.note){const n=document.createElement('p');n.textContent=site.note;n.style.whiteSpace='pre-wrap';line.append(n)}for(const src of site.photos||[]){if(!/^data:image\/jpeg;base64,/.test(src))continue;const img=document.createElement('img');img.src=src;img.alt='Photo intervention';img.tabIndex=0;img.onclick=()=>openGallery(site.photos,site.photos.indexOf(src));img.className='history-photo';line.append(img)}el.append(line);}let b=document.createElement('button');b.textContent='Modifier';b.onclick=()=>{$('day').value=d;load();tab('today')};let x=document.createElement('button');x.textContent='Supprimer';x.className='alt';x.onclick=()=>{if(confirm('Supprimer cette journée ?')){delete state.entries[d];persist();render()}};el.append(b);if(!e.automatic)el.append(x);else el.append(' • Automatique');$('entries').append(el)}}function drawCalendar(month){const root=$('calendar');root.replaceChildren();if(!/^\d{4}-\d{2}$/.test(month))return;const [y,m]=month.split('-').map(Number);for(const name of ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim']){const el=document.createElement('span');el.className='weekday';el.textContent=name;root.append(el)}const offset=(new Date(y,m-1,1).getDay()+6)%7;for(let i=0;i<offset;i++)root.append(document.createElement('span'));for(let i=1;i<=new Date(y,m,0).getDate();i++){const d=month+'-'+String(i).padStart(2,'0'),e=entryFor(d),b=document.createElement('button');b.type='button';b.textContent=i;b.className=e?(e.k==='Week-end'?'weekend':e.k!=='Travail'&&e.k!=='Absence'?'leave':e.d>0?'up':e.d<0?'down':'even'):'';if(d===localDate())b.classList.add('current');if(e){const sub=document.createElement('small');sub.textContent=e.k==='Travail'?fmt(e.w):e.k==='Absence'?'Abs.':e.k==='Congé payé'?'CP':e.k;b.append(sub)}b.setAttribute('aria-label',d+(e?' '+e.k+' '+fmt(e.w):' non saisi'));b.onclick=()=>{$('day').value=d;load();tab('today')};root.append(b)}}function shiftMonth(n){const [y,m]=$('month').value.split('-').map(Number);const d=new Date(y,m-1+n,1);$('month').value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');render()}$('prevMonth').onclick=()=>shiftMonth(-1);$('nextMonth').onclick=()=>shiftMonth(1);$('calendarView').onclick=()=>{$('calendar').hidden=false;$('entries').hidden=true};$('listView').onclick=()=>{$('calendar').hidden=true;$('entries').hidden=false};let progressEntered=false;function load(){dayDraft=false;updateFullDate();let e=entryFor($('day').value);progressEntered=!!state.entries[$('day').value]||state.running?.day===$('day').value;$('start').value=e?.start||'07:00';$('end').value=e?.end||(target($('day').value)===420?'15:00':'16:00');$('kind').value=e?.k||([0,6].includes(new Date($('day').value+'T12:00:00').getDay())&&target($('day').value)===0?'Week-end':'Travail');$('sites').replaceChildren();for(const site of entrySites(e))addSite(site);state.pause=e?.pause??true;render()}function tab(id){document.querySelectorAll('#workApp > section').forEach(e=>e.hidden=e.id!==id);document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));render()}document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));$('day').onchange=load;$('today').addEventListener('input',e=>{if(e.target.id!=='day')dayDraft=true});for(let id of ['start','end'])$(id).onchange=()=>{progressEntered=true;render()};$('month').onchange=render;$('kind').onchange=()=>{if($('kind').value==='Travail'&&$('start').value==='00:00'&&$('end').value==='00:00'){$('start').value='07:00';$('end').value='16:00';state.pause=true;progressEntered=false}render()};$('pause').onclick=()=>{dayDraft=true;state.pause=!state.pause;render()};const now=()=>new Date().toTimeString().slice(0,5);$('clockin').onclick=()=>{if($('day').value!==localDate()){$('day').value=localDate();load()}progressEntered=true;$('kind').value='Travail';$('start').value=now();$('end').value=now();state.running={day:$('day').value,start:$('start').value};persist();render()};$('clockout').onclick=()=>{progressEntered=true;$('end').value=now();delete state.running;persist();render()};setInterval(()=>{if(state.running&&state.running.day===$('day').value){$('start').value=state.running.start;$('end').value=now();$('live').textContent='Pointage en cours';render()}else $('live').textContent=''},1000);$('save').onclick=async()=>{if(!$('day').value||!$('start').value||!$('end').value||mins($('end').value)<mins($('start').value)){alert('Vérifier les horaires (journées sans passage à minuit).');return}if(Array.from($('sites').children).some(c=>c.pending||c.locating)){alert('Attends la fin du traitement des photos ou de la localisation.');return}const day=$('day').value,old=state.entries[day];state.entries[day]=calc();$('save').disabled=true;try{await persist()}catch(e){if(old)state.entries[day]=old;else delete state.entries[day];alert('Enregistrement impossible sur cet appareil. Réessayez ou téléchargez la sauvegarde proposée.');return}finally{$('save').disabled=false}dayDraft=false;progressEntered=true;render();alert('Journée enregistrée')};const settingsInputs={};let labels={rate:'Taux horaire brut (€)',base:'Heures normales mensuelles',extra:'HS contractuelles mensuelles',major:'Majoration contractuelle (%)',major2:'Autre majoration (%) — référence',ret:'Retenues estimées (%)',panier:'Panier par jour (€)',trajet:'Trajet par jour (€)',transport:'Transport par jour (€)',days:'Nombre de jours indemnisés',bonus:'Primes brutes (€)',mon:'Lundi (h)',tue:'Mardi (h)',wed:'Mercredi (h)',thu:'Jeudi (h)',fri:'Vendredi (h)',sun:'Dimanche (h)'};for(let [k,l] of Object.entries(labels)){let label=document.createElement('label');label.textContent=l;let i=document.createElement('input');i.type='number';i.min=0;i.step='0.01';i.value=state.settings[k];settingsInputs[k]=i;i.onchange=()=>{state.settings[k]=Math.max(0,Number(i.value)||0);persist();render()};label.append(i);$('fields').append(label)}$('convention').value=state.convention||'À préciser';$('convention').onchange=()=>{state.convention=$('convention').value;persist()};$('theme').onclick=()=>chooseTheme({auto:'light',light:'dark',dark:'auto'}[themePreference()]);$('themeMode').onchange=event=>chooseTheme(event.target.value);function download(name,data,type){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}$('csv').onclick=()=>download('heure-travaillee.csv','\ufeffDate;Type;Arrivée;Départ;Pause minutes;Travail minutes;Écart minutes\n'+Object.entries(state.entries).sort().map(([d,e])=>[d,e.k,e.start,e.end,e.pause?60:0,e.w,e.d].join(';')).join('\n'),'text/csv');$('backup').onclick=()=>download('heure-travaillee.json',JSON.stringify(state),'application/json');$('restore').onchange=async()=>{try{const file=$('restore').files[0];if(file)await window.htAccount.restore(JSON.parse(await file.text()))}catch{alert('Cette sauvegarde n’a pas pu être restaurée.')}finally{$('restore').value=''}};$('driveMonth').onchange=()=>{if($('driveMonth').value){$('month').value=$('driveMonth').value;render()}};for(const [id,k,max] of [['driveDays','days',31],['driveHours','hours',24],['driveRate','rate',Infinity],['driveAdd','add',1]])$(id).onchange=()=>{const month=$('month').value;if(!month)return;const d=driving();const limit=k==='days'?new Date(Number(month.slice(0,4)),Number(month.slice(5)),0).getDate():max;d[k]=k==='add'?$(id).checked:Math.min(limit,Math.max(0,Number($(id).value)||0));if(k==='days')d[k]=Math.floor(d[k]);state.driving??={};state.driving[month]=d;persist();render()};load();tab('today');function updateFullDate(){const v=$('day').value;if(!v)return;const d=new Date(v+'T12:00:00');const t=d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});$('fullDate').textContent=t.charAt(0).toUpperCase()+t.slice(1);}function progressValues(work,goal){work=Math.max(0,Number(work)||0);goal=Math.max(0,Number(goal)||0);return {work,goal,pct:goal?Math.min(100,work/goal*100):0,remaining:Math.max(0,goal-work),extra:Math.max(0,work-goal)}}function progressColor(pct){const stops=[[0,229,57,53],[50,245,145,30],[75,230,190,35],[100,34,168,91]];const p=Math.max(0,Math.min(100,pct));let i=1;while(i<stops.length-1&&p>stops[i][0])i++;const a=stops[i-1],b=stops[i],t=(p-a[0])/(b[0]-a[0]);return 'rgb('+a.slice(1).map((v,j)=>Math.round(v+(b[j+1]-v)*t)).join(',')+')'}function updateDayProgress(){updateFullDate();const day=$('day').value;if(!day)return;const d=new Date(day+'T12:00:00');const working=$('kind').value==='Travail';const running=state.running?.day===day;const entered=progressEntered||running;const start=mins(running?state.running.start:$('start').value);const end=mins(running?new Date().toTimeString().slice(0,5):$('end').value);const work=working&&entered?Math.max(0,end-start-(state.pause?60:0)):0;const p=progressValues(work,working?target(day):0);$('dayPercent').textContent=p.goal?(Math.floor(p.pct*10)/10).toLocaleString('fr-FR',{minimumFractionDigits:1,maximumFractionDigits:1})+' %':'—';$('dayFill').style.width=p.pct+'%';$('dayFill').style.backgroundColor=progressColor(p.pct);$('dayTrack').setAttribute('aria-valuenow',p.pct.toFixed(2));$('dayHalf').textContent=p.goal?fmt(p.goal/2):'';$('dayGoal').textContent=p.goal?fmt(p.goal):'Sans objectif';$('dayClock').textContent=working&&!entered?'Horaires non renseignés':fmt(p.work)+' travaillées';$('dayRemaining').textContent=p.extra? '+'+fmt(p.extra)+' sup.':p.goal?fmt(p.remaining)+' restantes':'Aucun objectif';} updateDayProgress();setInterval(updateDayProgress,1000);document.addEventListener('visibilitychange',updateDayProgress);const VERSION='1';let reg,available=false,busy=false;const status=t=>$('updateStatus').textContent=t;$('autoUpdate').checked=localStorage.getItem('ht-auto-update')==='true';$('autoUpdate').onchange=()=>localStorage.setItem('ht-auto-update',String($('autoUpdate').checked));
+function render(){updateSite();let c=calc();updateDayProgress();$('worked').textContent=fmt(c.w);$('dailyGross').textContent='≈ '+euro(c.w/60*state.settings.rate)+' brut (base)';$('dailyNet').textContent='≈ '+euro(c.w/60*state.settings.rate*(1-state.settings.ret/100))+' net estimé';const saturday=isSaturday($('day').value)&&c.k==='Travail';const prior=Object.entries(state.entries).filter(([d])=>d<$('day').value).reduce((a,[d,e])=>a+e.d,0);const recovered=saturday?Math.min(c.w,Math.max(0,-prior)):0;$('dailyPlus').textContent=fmt(Math.max(0,c.d-recovered));$('satComp').textContent=saturday?'Heures dues compensées : '+fmt(recovered):'';$('dailyMinus').textContent=fmt(Math.max(0,-c.d));$('delta').textContent=fmt(c.d);$('pause').setAttribute('aria-pressed',String(state.pause));$('pauseLabel').textContent=state.pause?'Pause activée':'Pause désactivée';$('pauseDetail').textContent=state.pause?'1 heure déduite':'Aucune pause déduite';let s=state.settings,g=s.rate*(s.base+s.extra*(1+s.major/100))+s.bonus+renderDriving();$('gross').textContent=euro(g);$('net').textContent=euro(g*(1-s.ret/100));$('detail').replaceChildren();for(const [label,value] of [['Salaire de base',s.rate*s.base],['Heures supplémentaires contractuelles',s.rate*s.extra*(1+s.major/100)],['Primes brutes',s.bonus],['Conduite ajoutée',driving().add?driving().days*driving().hours*driving().rate:0],['Indemnités (hors total)',(s.panier+s.trajet+s.transport)*s.days]]){const row=document.createElement('div'),l=document.createElement('span'),v=document.createElement('strong');l.textContent=label;v.textContent=euro(value);row.append(l,v);$('detail').append(row)};let rows=Object.entries(state.entries).sort(),month=$('month').value,cur=monthRows(month);$('plus').textContent=fmt(cur.reduce((a,[d,e])=>a+Math.max(0,e.d),0));$('minus').textContent=fmt(cur.reduce((a,[d,e])=>a+Math.max(0,-e.d),0));const bal=balance(rows,month);$('carry').textContent=fmt(bal.net);$('remainingPlus').textContent=fmt(Math.max(0,bal.net));$('remainingMinus').textContent=fmt(Math.max(0,-bal.net));$('offsetDetail').textContent='Total compensé : '+fmt(bal.offset)+' • Report automatique entre les mois.';const payBalance=balance(rows,$('driveMonth').value).net;$('payBalance').textContent=fmt(payBalance);const br=payBalance/60*s.rate*(payBalance>0?1+s.major/100:1);$('balanceGross').textContent=euro(br);$('balanceNet').textContent=euro(br*(1-s.ret/100));$('balanceRate').textContent='Valorisation indicative : '+euro(s.rate*(payBalance>0?1+s.major/100:1))+'/h brut, hors paie contractuelle.';for(const id of ['payBalance','balanceGross','balanceNet'])$(id).className=(id==='payBalance'?'big ':'')+(payBalance<0?'negative':payBalance>0?'positive':'');drawCalendar(month);$('entries').replaceChildren();for(let [d,e] of cur){let el=document.createElement('article');el.textContent=`${d} • ${e.k} • ${e.start} → ${e.end} • Pause ${e.pause?'1 h':'0 h'} • ${fmt(e.w)} • solde ${fmt(e.d)} `;for(const site of entrySites(e)){const line=document.createElement('div');line.textContent=site.name||'Intervention SAV';if(site.address||site.gps){let a=document.createElement('a');a.textContent=(site.address||'Position GPS')+' ↗ Waze';a.href=wazeURL(site.address,site.gps);a.target='_blank';a.rel='noopener noreferrer';a.style.display='block';line.append(a)}if(site.note){const n=document.createElement('p');n.textContent=site.note;n.style.whiteSpace='pre-wrap';line.append(n)}for(const src of site.photos||[]){if(!/^data:image\/jpeg;base64,/.test(src))continue;const img=document.createElement('img');img.src=src;img.alt='Photo intervention';img.tabIndex=0;img.onclick=()=>openGallery(site.photos,site.photos.indexOf(src));img.className='history-photo';line.append(img)}el.append(line);}let b=document.createElement('button');b.textContent='Modifier';b.onclick=()=>{$('day').value=d;load();tab('today')};let x=document.createElement('button');x.textContent='Supprimer';x.className='alt';x.onclick=()=>{if(confirm('Supprimer cette journée ?')){delete state.entries[d];persist();render()}};el.append(b);if(!e.automatic)el.append(x);else el.append(' • Automatique');$('entries').append(el)}}function drawCalendar(month){const root=$('calendar');root.replaceChildren();if(!/^\d{4}-\d{2}$/.test(month))return;const [y,m]=month.split('-').map(Number);for(const name of ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim']){const el=document.createElement('span');el.className='weekday';el.textContent=name;root.append(el)}const offset=(new Date(y,m-1,1).getDay()+6)%7;for(let i=0;i<offset;i++)root.append(document.createElement('span'));for(let i=1;i<=new Date(y,m,0).getDate();i++){const d=month+'-'+String(i).padStart(2,'0'),e=entryFor(d),b=document.createElement('button');b.type='button';b.textContent=i;b.className=e?(e.k==='Week-end'?'weekend':e.k!=='Travail'&&e.k!=='Absence'?'leave':e.d>0?'up':e.d<0?'down':'even'):'';if(d===localDate())b.classList.add('current');if(e){const sub=document.createElement('small');sub.textContent=e.k==='Travail'?fmt(e.w):e.k==='Absence'?'Abs.':e.k==='Congé payé'?'CP':e.k;b.append(sub)}b.setAttribute('aria-label',d+(e?' '+e.k+' '+fmt(e.w):' non saisi'));b.onclick=()=>{$('day').value=d;load();tab('today')};root.append(b)}}function shiftMonth(n){const [y,m]=$('month').value.split('-').map(Number);const d=new Date(y,m-1+n,1);$('month').value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');render()}$('prevMonth').onclick=()=>shiftMonth(-1);$('nextMonth').onclick=()=>shiftMonth(1);$('calendarView').onclick=()=>{$('calendar').hidden=false;$('entries').hidden=true};$('listView').onclick=()=>{$('calendar').hidden=true;$('entries').hidden=false};let progressEntered=false;function load(){dayDraft=false;updateFullDate();let e=entryFor($('day').value);progressEntered=!!state.entries[$('day').value]||state.running?.day===$('day').value;$('start').value=e?.start||'07:00';$('end').value=e?.end||(target($('day').value)===420?'15:00':'16:00');$('kind').value=e?.k||([0,6].includes(new Date($('day').value+'T12:00:00').getDay())&&target($('day').value)===0?'Week-end':'Travail');$('sites').replaceChildren();for(const site of entrySites(e))addSite(site);state.pause=e?.pause??true;render()}function tab(id){if(id==='pay'&&$('pay').hidden)$('driveMonth').value=localDate().slice(0,7);document.querySelectorAll('#workApp > section').forEach(e=>e.hidden=e.id!==id);document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));render()}document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));$('day').onchange=load;$('today').addEventListener('input',e=>{if(e.target.id!=='day')dayDraft=true});for(let id of ['start','end'])$(id).onchange=()=>{progressEntered=true;render()};$('month').onchange=render;$('kind').onchange=()=>{if($('kind').value==='Travail'&&$('start').value==='00:00'&&$('end').value==='00:00'){$('start').value='07:00';$('end').value='16:00';state.pause=true;progressEntered=false}render()};$('pause').onclick=()=>{dayDraft=true;state.pause=!state.pause;render()};const now=()=>new Date().toTimeString().slice(0,5);$('clockin').onclick=()=>{if($('day').value!==localDate()){$('day').value=localDate();load()}progressEntered=true;$('kind').value='Travail';$('start').value=now();$('end').value=now();state.running={day:$('day').value,start:$('start').value};persist();render()};$('clockout').onclick=()=>{progressEntered=true;$('end').value=now();delete state.running;persist();render()};setInterval(()=>{if(state.running&&state.running.day===$('day').value){$('start').value=state.running.start;$('end').value=now();$('live').textContent='Pointage en cours';render()}else $('live').textContent=''},1000);$('save').onclick=async()=>{if(!$('day').value||!$('start').value||!$('end').value||mins($('end').value)<mins($('start').value)){alert('Vérifier les horaires (journées sans passage à minuit).');return}if(Array.from($('sites').children).some(c=>c.pending||c.locating)){alert('Attends la fin du traitement des photos ou de la localisation.');return}const day=$('day').value,old=state.entries[day];state.entries[day]=calc();$('save').disabled=true;try{await persist()}catch(e){if(old)state.entries[day]=old;else delete state.entries[day];alert('Enregistrement impossible sur cet appareil. Réessayez ou téléchargez la sauvegarde proposée.');return}finally{$('save').disabled=false}dayDraft=false;progressEntered=true;render();alert('Journée enregistrée')};const settingsInputs={};let labels={rate:'Taux horaire brut (€)',base:'Heures normales mensuelles',extra:'HS contractuelles mensuelles',major:'Majoration contractuelle (%)',major2:'Autre majoration (%) — référence',ret:'Retenues estimées (%)',panier:'Panier par jour (€)',trajet:'Trajet par jour (€)',transport:'Transport par jour (€)',days:'Nombre de jours indemnisés',bonus:'Primes brutes (€)',mon:'Lundi (h)',tue:'Mardi (h)',wed:'Mercredi (h)',thu:'Jeudi (h)',fri:'Vendredi (h)',sun:'Dimanche (h)'};for(let [k,l] of Object.entries(labels)){let label=document.createElement('label');label.textContent=l;let i=document.createElement('input');i.type='number';i.min=0;i.step='0.01';i.value=state.settings[k];settingsInputs[k]=i;i.onchange=()=>{state.settings[k]=Math.max(0,Number(i.value)||0);persist();render()};label.append(i);$('fields').append(label)}$('convention').value=state.convention||'À préciser';$('convention').onchange=()=>{state.convention=$('convention').value;persist()};$('theme').onclick=()=>$('appearanceDialog').showModal();$('themeMode').onchange=event=>chooseTheme(event.target.value);function download(name,data,type){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}$('csv').onclick=()=>download('heure-travaillee.csv','\ufeffDate;Type;Arrivée;Départ;Pause minutes;Travail minutes;Écart minutes\n'+Object.entries(state.entries).sort().map(([d,e])=>[d,e.k,e.start,e.end,e.pause?60:0,e.w,e.d].join(';')).join('\n'),'text/csv');$('backup').onclick=()=>download('heure-travaillee.json',JSON.stringify(state),'application/json');$('restore').onchange=async()=>{try{const file=$('restore').files[0];if(file)await window.htAccount.restore(JSON.parse(await file.text()))}catch{alert('Cette sauvegarde n’a pas pu être restaurée.')}finally{$('restore').value=''}};$('driveMonth').onchange=()=>{if(!$('driveMonth').value)$('driveMonth').value=localDate().slice(0,7);render()};for(const [id,k,max] of [['driveDays','days',31],['driveHours','hours',24],['driveRate','rate',Infinity],['driveAdd','add',1]])$(id).onchange=()=>{const month=$('driveMonth').value;if(!month)return;const d=driving();const limit=k==='days'?new Date(Number(month.slice(0,4)),Number(month.slice(5)),0).getDate():max;d[k]=k==='add'?$(id).checked:Math.min(limit,Math.max(0,Number($(id).value)||0));if(k==='days')d[k]=Math.floor(d[k]);state.driving??={};state.driving[month]=d;persist();render()};load();tab('today');function updateFullDate(){const v=$('day').value;if(!v)return;const d=new Date(v+'T12:00:00');const t=d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});$('fullDate').textContent=t.charAt(0).toUpperCase()+t.slice(1);}function progressValues(work,goal){work=Math.max(0,Number(work)||0);goal=Math.max(0,Number(goal)||0);return {work,goal,pct:goal?Math.min(100,work/goal*100):0,remaining:Math.max(0,goal-work),extra:Math.max(0,work-goal)}}function progressColor(pct){const stops=[[0,229,57,53],[50,245,145,30],[75,230,190,35],[100,34,168,91]];const p=Math.max(0,Math.min(100,pct));let i=1;while(i<stops.length-1&&p>stops[i][0])i++;const a=stops[i-1],b=stops[i],t=(p-a[0])/(b[0]-a[0]);return 'rgb('+a.slice(1).map((v,j)=>Math.round(v+(b[j+1]-v)*t)).join(',')+')'}function updateDayProgress(){updateFullDate();const day=$('day').value;if(!day)return;const d=new Date(day+'T12:00:00');const working=$('kind').value==='Travail';const running=state.running?.day===day;const entered=progressEntered||running;const start=mins(running?state.running.start:$('start').value);const end=mins(running?new Date().toTimeString().slice(0,5):$('end').value);const work=working&&entered?Math.max(0,end-start-(state.pause?60:0)):0;const p=progressValues(work,working?target(day):0);$('dayPercent').textContent=p.goal?(Math.floor(p.pct*10)/10).toLocaleString('fr-FR',{minimumFractionDigits:1,maximumFractionDigits:1})+' %':'—';$('dayFill').style.width=p.pct+'%';$('dayFill').style.backgroundColor=progressColor(p.pct);$('dayTrack').setAttribute('aria-valuenow',p.pct.toFixed(2));$('dayHalf').textContent=p.goal?fmt(p.goal/2):'';$('dayGoal').textContent=p.goal?fmt(p.goal):'Sans objectif';$('dayClock').textContent=working&&!entered?'Horaires non renseignés':fmt(p.work)+' travaillées';$('dayRemaining').textContent=p.extra? '+'+fmt(p.extra)+' sup.':p.goal?fmt(p.remaining)+' restantes':'Aucun objectif';} updateDayProgress();setInterval(updateDayProgress,1000);document.addEventListener('visibilitychange',updateDayProgress);const VERSION='1';let reg,available=false,busy=false;const status=t=>$('updateStatus').textContent=t;$('autoUpdate').checked=localStorage.getItem('ht-auto-update')==='true';$('autoUpdate').onchange=()=>localStorage.setItem('ht-auto-update',String($('autoUpdate').checked));
 async function backupUpdate(){if(window.htAccount)await window.htAccount.flush();}
 function notifyUpdate(on){$('updateNotice').hidden=!on;$('updateDot').hidden=!on;$('updateBell').setAttribute('aria-label',on?'Nouvelle mise à jour disponible':'Mises à jour');}function offer(){notifyUpdate(true);available=true;$('applyUpdate').hidden=false;status('Nouvelle version disponible.');}
 
@@ -79,17 +79,140 @@ const stage=$('photoStage');stage.onpointerdown=e=>{stage.setPointerCapture(e.po
 function photoFile(){const raw=atob(gallery[galleryIndex].split(',')[1]);return new File([Uint8Array.from(raw,c=>c.charCodeAt(0))],'chantier-'+(galleryIndex+1)+'.jpg',{type:'image/jpeg'})}
 $('photoDownload').onclick=()=>{const url=URL.createObjectURL(photoFile()),a=document.createElement('a');a.href=url;a.download=photoFile().name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);$('photoMessage').textContent='Enregistrement via le navigateur.'};$('photoShare').onclick=async()=>{try{const file=photoFile();if(navigator.canShare?.({files:[file]}))await navigator.share({files:[file]});else $('photoMessage').textContent='Partage indisponible : utilise Enregistrer.'}catch(e){if(e.name!=='AbortError')$('photoMessage').textContent='Partage indisponible.'}};
 const seasons={noel:['🎄 Joyeuses fêtes','#e4f3e9','#15372e','#35b982',['❄','✦','❅']],hiver:['❄️ Hiver','#e2effa','#193b58','#79baf5',['❄','❅','✧']],printemps:['🌷 Printemps','#e9f4e3','#254a32','#72b96d',['🌸','✿','❀']],ete:['☀️ Été','#fff3d5','#62451e','#efb84d',['✧','☀','✦']],automne:['🍂 Automne','#faebdc','#543323','#dc9554',['🍂','🍁','🍃']],off:['Heure travaillée','#edf2f7','#20252d','#35d399',[]]};
-let weather=null,weatherBusy=false,weatherEpoch=0;
+let weather = null, weatherBusy = false, weatherEpoch = 0;
+let weatherPrompted = false, weatherEnabled = false;
+try {
+  weatherEnabled = localStorage.getItem('ht-weather-consent') === 'yes';
+} catch {
+  // The banner remains available when browser storage is disabled.
+}
 function autoSeason(){const d=new Date(),n=(d.getMonth()+1)*100+d.getDate();return n>=1201||n<=106?'noel':n<320?'hiver':n<621?'printemps':n<923?'ete':'automne'}
 function weatherIcon(c,day){return c===0?(day?'☀️':'🌙'):c<=3?'☁️':c<=48?'🌫️':c>=95?'⛈️':(c>=71&&c<=77||c>=85&&c<=86)?'❄️':'🌧️'}
-function seasonRender(){const k=$('seasonMode').value==='auto'?autoSeason():$('seasonMode').value,t=seasons[k]||seasons.off,b=$('seasonBanner'),p=$('seasonParticles');b.style.setProperty('--season-light',t[1]);b.style.setProperty('--season-dark',t[2]);b.style.setProperty('--season-accent',t[3]);$('seasonTitle').textContent=t[0];p.replaceChildren();const enabled=$('weatherEnabled').checked;b.hidden=k==='off'&&!enabled;let n={off:0,low:6,normal:14,high:24}[$('seasonIntensity').value]||0;const chars=[...t[4]];if(enabled&&weather){const c=weather.current.weather_code;chars.push(c>=95?'✦':c>=71&&c<=77?'❄':c>=51?'│':c===0?'✧':c<=3?'☁':'·')}if(chars.length)for(let i=0;i<n;i++){const e=document.createElement('span');e.className='seasonParticle';e.textContent=chars[i%chars.length];e.style.cssText='left:'+((i*37)%100)+'%;--speed:'+(5+i%6)+'s;--delay:-'+(i*.83)+'s;font-size:'+(10+i%5*3)+'px';p.append(e)}if(k==='noel'&&n)for(let i=0;i<Math.min(n,14);i++){const e=document.createElement('span');e.className='seasonLight';e.style.cssText='left:'+((i+1)*100/(Math.min(n,14)+1))+'%;--c:'+['#ff6464','#ffdc78','#60e6a3','#8dbbff'][i%4]+';--delay:'+i*.24+'s';p.append(e)}$('weatherToggle').hidden=!enabled;$('weatherCity').hidden=!enabled;if(!enabled)$('weatherDetails').hidden=true;if(enabled&&weather){const c=weather.current;$('weatherToggle').textContent=weatherIcon(c.weather_code,c.is_day)+' '+Math.round(c.temperature_2m)+'°';$('weatherCity').textContent=weather.city||'Position GPS';$('weatherInfo').textContent='Ressenti '+Math.round(c.apparent_temperature)+'° · Vent '+Math.round(c.wind_speed_10m)+' km/h · Humidité '+c.relative_humidity_2m+' % · '+new Date(weather.at).toLocaleString('fr-FR');}else if(enabled){$('weatherToggle').textContent='Météo —';$('weatherCity').textContent='En attente de localisation'}}
-async function refreshWeather(){if($('workApp').hidden||!$('weatherEnabled').checked||weatherBusy)return;weatherBusy=true;const epoch=weatherEpoch;try{const pos=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,no,{timeout:15000,maximumAge:300000}));const lat=pos.coords.latitude.toFixed(2),lon=pos.coords.longitude.toFixed(2);const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m&timezone=auto');if(!r.ok)throw Error();const j=await r.json();let city='Position GPS';try{const g=await fetch('https://data.geopf.fr/geocodage/reverse?lon='+lon+'&lat='+lat+'&limit=1');const a=await g.json();city=a.features?.[0]?.properties?.city||city}catch{}if(epoch!==weatherEpoch||!$('weatherEnabled').checked)return;weather={current:j.current,city,at:Date.now()};seasonRender()}catch{if(epoch===weatherEpoch&&$('weatherEnabled').checked){$('weatherCity').textContent=weather?'Dernière météo connue · '+weather.city:'Météo indisponible / GPS refusé'}}finally{weatherBusy=false}}
-$('seasonMode').onchange=()=>{savePreference('season',$('seasonMode').value);seasonRender()};$('seasonIntensity').onchange=()=>{savePreference('intensity',$('seasonIntensity').value);seasonRender()};$('weatherEnabled').onchange=()=>{savePreference('weather',$('weatherEnabled').checked);seasonRender();refreshWeather()};$('weatherToggle').onclick=()=>{const d=$('weatherDetails');d.hidden=!d.hidden;$('weatherToggle').setAttribute('aria-expanded',String(!d.hidden))};$('weatherRefresh').onclick=refreshWeather;seasonRender();refreshWeather();setInterval(()=>{if(!document.hidden){seasonRender();refreshWeather()}},900000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){seasonRender();if(!weather||Date.now()-weather.at>=900000)refreshWeather()}});
+function seasonRender(){const k=autoSeason(),t=seasons[k],b=$('seasonBanner'),p=$('seasonParticles');b.style.setProperty('--season-light',t[1]);b.style.setProperty('--season-dark',t[2]);b.style.setProperty('--season-accent',t[3]);$('seasonTitle').textContent=t[0];p.replaceChildren();const enabled=weatherEnabled;let n={off:0,low:6,normal:14,high:24}[$('seasonIntensity').value]||0;const chars=[...t[4]];if(enabled&&weather){const c=weather.current.weather_code;chars.push(c>=95?'✦':c>=71&&c<=77?'❄':c>=51?'│':c===0?'✧':c<=3?'☁':'·')}if(chars.length)for(let i=0;i<n;i++){const e=document.createElement('span');e.className='seasonParticle';e.textContent=chars[i%chars.length];e.style.cssText='left:'+((i*37)%100)+'%;--speed:'+(5+i%6)+'s;--delay:-'+(i*.83)+'s;font-size:'+(10+i%5*3)+'px';p.append(e)}if(k==='noel'&&n)for(let i=0;i<Math.min(n,14);i++){const e=document.createElement('span');e.className='seasonLight';e.style.cssText='left:'+((i+1)*100/(Math.min(n,14)+1))+'%;--c:'+['#ff6464','#ffdc78','#60e6a3','#8dbbff'][i%4]+';--delay:'+i*.24+'s';p.append(e)}$('weatherCity').hidden=!enabled;if(!enabled){$('weatherDetails').hidden=true;$('weatherToggle').textContent='Météo —';$('weatherToggle').setAttribute('aria-expanded','false');}if(enabled&&weather){const c=weather.current;$('weatherToggle').textContent=weatherIcon(c.weather_code,c.is_day)+' '+Math.round(c.temperature_2m)+'°';$('weatherCity').textContent=weather.city||'Position GPS';$('weatherInfo').textContent='Ressenti '+Math.round(c.apparent_temperature)+'° · Vent '+Math.round(c.wind_speed_10m)+' km/h · Humidité '+c.relative_humidity_2m+' % · '+new Date(weather.at).toLocaleString('fr-FR');}else if(enabled){$('weatherToggle').textContent='Météo —';$('weatherCity').textContent='En attente de localisation'}}
+function rememberWeatherConsent(enabled) {
+  try {
+    if (enabled) localStorage.setItem('ht-weather-consent', 'yes');
+    else localStorage.removeItem('ht-weather-consent');
+  } catch {
+    // The preference can still be used during this session.
+  }
+}
+
+function openWeatherPermission() {
+  if (!$('weatherPermission').open) $('weatherPermission').showModal();
+}
+
+function startWeather() {
+  if (weatherEnabled) refreshWeather();
+  else if (!weatherPrompted) {
+    weatherPrompted = true;
+    openWeatherPermission();
+  }
+}
+
+async function refreshWeather() {
+  if ($('workApp').hidden || !weatherEnabled || weatherBusy) return;
+  weatherBusy = true;
+  const epoch = weatherEpoch;
+  try {
+    const position = await new Promise((resolve, reject) =>
+      navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 15000, maximumAge: 300000 }));
+    if (epoch !== weatherEpoch || !weatherEnabled) return;
+    rememberWeatherConsent(true);
+    const lat = position.coords.latitude.toFixed(2);
+    const lon = position.coords.longitude.toFixed(2);
+    const forecast = await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon +
+      '&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m&timezone=auto');
+    if (!forecast.ok) throw Error('Météo indisponible');
+    const data = await forecast.json();
+    if (epoch !== weatherEpoch || !weatherEnabled) return;
+
+    let city = 'Position GPS';
+    try {
+      const area = await fetch('https://data.geopf.fr/geocodage/reverse?lon=' + lon + '&lat=' + lat + '&limit=1');
+      const place = await area.json();
+      city = place.features?.[0]?.properties?.label || city;
+    } catch {
+      // The forecast can still be displayed without the place name.
+    }
+    if (epoch !== weatherEpoch || !weatherEnabled) return;
+    weather = { current: data.current, city, at: Date.now() };
+    seasonRender();
+  } catch (error) {
+    if (epoch !== weatherEpoch || !weatherEnabled) return;
+    if (error?.code === 1) {
+      weatherEnabled = false;
+      rememberWeatherConsent(false);
+      seasonRender();
+      $('weatherCity').hidden = false;
+      $('weatherCity').textContent = 'Localisation refusée. Vérifiez les autorisations du navigateur.';
+    } else {
+      $('weatherCity').textContent = weather ? 'Dernière météo connue · ' + weather.city : 'Météo indisponible';
+    }
+  } finally {
+    weatherBusy = false;
+    if (epoch !== weatherEpoch) refreshWeather();
+  }
+}
+
+$('seasonIntensity').onchange = () => {
+  savePreference('intensity', $('seasonIntensity').value);
+  seasonRender();
+};
+$('weatherLater').onclick = () => $('weatherPermission').close();
+$('weatherAllow').onclick = () => {
+  $('weatherPermission').close();
+  weatherEnabled = true;
+  seasonRender();
+  refreshWeather();
+};
+$('weatherDisable').onclick = () => {
+  ++weatherEpoch;
+  weatherEnabled = false;
+  weather = null;
+  rememberWeatherConsent(false);
+  seasonRender();
+};
+$('weatherToggle').onclick = () => {
+  if (!weatherEnabled) {
+    openWeatherPermission();
+    return;
+  }
+  const details = $('weatherDetails');
+  details.hidden = !details.hidden;
+  $('weatherToggle').setAttribute('aria-expanded', String(!details.hidden));
+};
+$('weatherRefresh').onclick = refreshWeather;
+seasonRender();
+setInterval(() => {
+  if (!document.hidden) {
+    seasonRender();
+    refreshWeather();
+  }
+}, 900000);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  seasonRender();
+  if (!weather || Date.now() - weather.at >= 900000) refreshWeather();
+});
+
+function moveDay(offset) {
+  if (dayDraft && !confirm('Quitter la journée sans enregistrer la saisie en cours ?')) return;
+  const selected = $('day').value || localDate();
+  const day = new Date(selected + 'T12:00:00');
+  day.setDate(day.getDate() + offset);
+  $('day').value = localDate(day);
+  load();
+}
+$('previousDay').onclick = () => moveDay(-1);
+$('nextDay').onclick = () => moveDay(1);
 
 const reportForm = $('monthlyReportForm');
 const reportDialog = $('monthlyReport');
 const reportText = $('monthlyReportText');
 const reportPreview = $('monthlyReportPreview');
+const smsLink = $('monthlyReportSms');
+const noPause = 'Pause : non';
 let report;
 
 function previewElement(tag, text, className) {
@@ -101,14 +224,15 @@ function previewElement(tag, text, className) {
 
 function monthlyReport(month, format) {
   const entries = monthRows(month).filter(([, entry]) => !entry.automatic);
+  const monthLabel = new Intl.DateTimeFormat('fr-FR', {month:'long', year:'numeric'})
+    .format(new Date(month + '-01T12:00:00'));
+  if (format === 'pauses') return pauseReport(entries, monthLabel);
   const worked = entries.reduce((total, [, entry]) => total + (Number(entry.w) || 0), 0);
   const excess = entries.filter(([, entry]) => Number(entry.d) > 0);
   const deficits = entries.filter(([, entry]) => Number(entry.d) < 0);
   const plus = excess.reduce((total, [, entry]) => total + Number(entry.d), 0);
   const minus = deficits.reduce((total, [, entry]) => total - Number(entry.d), 0);
   const cumulative = balance(Object.entries(state.entries), month).net;
-  const monthLabel = new Intl.DateTimeFormat('fr-FR', {month:'long', year:'numeric'})
-    .format(new Date(month + '-01T12:00:00'));
   const subject = 'Relevé d’heures · ' + monthLabel;
   const totals = [
     ['Heures supplémentaires avant déductions', plus, 'credit'],
@@ -131,7 +255,7 @@ function monthlyReport(month, format) {
         const details = [entry.k || 'Journée saisie'];
         if (entry.k === 'Travail') {
           if (entry.start && entry.end) details.push(entry.start + ' → ' + entry.end);
-          details.push(entry.pause ? 'Pause : oui (1 h)' : 'Pause : non');
+          details.push(pauseDescription(entry));
         }
         details.push('Travaillé : ' + fmt(Number(entry.w) || 0));
         const overtime = Number(entry.d) > 0 ? 'Supplémentaires : +' + fmt(entry.d) : '';
@@ -165,8 +289,38 @@ function monthlyReport(month, format) {
     })
   };
 
-  const sections = [section, deductions];
-  const lines = [subject, '', ...totals.map(([label, amount]) => label + ' : ' + fmt(amount))];
+  return reportContent(subject, monthLabel, totals, [section, deductions]);
+}
+
+function pauseDescription(entry) {
+  if (entry.pause === true) return 'Pause : oui (1 h)';
+  return entry.pause === false ? noPause : 'Pause : non renseignée';
+}
+
+function pauseReport(entries, monthLabel) {
+  const days = entries.filter(([, entry]) => entry.k === 'Travail');
+  const withPause = days.filter(([, entry]) => entry.pause === true).length;
+  const withoutPause = days.filter(([, entry]) => entry.pause === false).length;
+  const unspecified = days.length - withPause - withoutPause;
+  const totals = [
+    ['Jours avec pause', String(withPause), 'neutral'],
+    ['Jours sans pause', String(withoutPause), 'debit'],
+    ['Pauses déduites', withPause * 60, 'neutral']
+  ];
+  if (unspecified) totals.push(['Jours sans information', String(unspecified), 'neutral']);
+  return reportContent('Résumé des pauses · ' + monthLabel, monthLabel, totals, [{
+    title: 'Pauses par jour travaillé',
+    empty: 'Aucune journée de travail saisie.',
+    rows: days.map(([date, entry]) => ({ date, details: [pauseDescription(entry)] }))
+  }]);
+}
+
+function reportAmount(amount) {
+  return typeof amount === 'string' ? amount : fmt(amount);
+}
+
+function reportContent(subject, monthLabel, totals, sections) {
+  const lines = [subject, '', ...totals.map(([label, amount]) => label + ' : ' + reportAmount(amount))];
   for (const {title, empty, rows} of sections) {
     lines.push('', title);
     if (!rows.length) lines.push(empty);
@@ -188,7 +342,7 @@ function renderReportPreview({monthLabel, totals, sections}) {
   const summary = previewElement('dl', '', 'report-totals');
   for (const [label, amount, tone] of totals) {
     const item = previewElement('div', '', 'report-total ' + tone);
-    item.append(previewElement('dt', label), previewElement('dd', fmt(amount)));
+    item.append(previewElement('dt', label), previewElement('dd', reportAmount(amount)));
     if (tone === 'total' && amount < 0) item.classList.add('debit');
     summary.append(item);
   }
@@ -207,8 +361,15 @@ function renderReportPreview({monthLabel, totals, sections}) {
         day.dateTime = date;
         row.append(day);
         if (details.length || overtime) {
-          const content = previewElement('span', details.join(' · '), 'report-row-details');
-          if (overtime) content.append(' · ', previewElement('strong', overtime, 'credit'));
+          const content = previewElement('span', '', 'report-row-details');
+          details.forEach((detail, index) => {
+            if (index) content.append(' · ');
+            content.append(detail === noPause ? previewElement('strong', detail, 'debit') : detail);
+          });
+          if (overtime) {
+            if (details.length) content.append(' · ');
+            content.append(previewElement('strong', overtime, 'credit'));
+          }
           row.append(content);
         }
         if (amount) row.append(previewElement('strong', amount, 'report-row-amount ' + (tone || '')));
@@ -230,10 +391,18 @@ function setReportMailto() {
 }
 
 function updateReport() {
-  report = monthlyReport($('month').value, $('monthlyReportFormat').value);
+  const format = $('monthlyReportFormat').value;
+  report = monthlyReport($('month').value, format);
   renderReportPreview(report);
   reportText.value = report.body;
   setReportMailto();
+  smsLink.hidden = format !== 'pauses';
+  if (smsLink.hidden) smsLink.removeAttribute('href');
+  else {
+    const appleMobile = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    smsLink.href = (appleMobile ? 'sms:&body=' : 'sms:?body=') + encodeURIComponent(report.body);
+  }
 }
 
 $('openMonthlyReport').onclick = () => {
@@ -252,6 +421,8 @@ reportDialog.addEventListener('close', () => {
   $('monthlyReportPlain').open = false;
   reportText.value = '';
   $('monthlyReportMail').removeAttribute('href');
+  smsLink.removeAttribute('href');
+  smsLink.hidden = true;
   $('monthlyReportEmail').value = '';
   $('monthlyReportFeedback').textContent = '';
 });
@@ -267,6 +438,9 @@ $('monthlyReportMail').onclick = event => {
   }
   setReportMailto();
   $('monthlyReportFeedback').textContent = 'Le brouillon s’ouvre dans votre messagerie. Vous pourrez le vérifier et l’envoyer.';
+};
+smsLink.onclick = () => {
+  $('monthlyReportFeedback').textContent = 'Choisissez le destinataire dans votre application de SMS. Vous pourrez relire le brouillon avant de l’envoyer.';
 };
 $('downloadMonthlyReport').onclick = () => {
   download('releve-heures-' + $('month').value + '.txt', report.body, 'text/plain;charset=utf-8');
@@ -315,8 +489,9 @@ window.htWork={
   empty:emptyState,
   settingLabel:key=>labels[key],
   tab,
+  startWeather,
   hasDayDraft:()=>dayDraft,
-  busy:()=>dayDraft||document.activeElement?.matches('#workApp input, #workApp textarea, #workApp select')||$('photoViewer').open||reportDialog.open,
+  busy:()=>dayDraft||document.activeElement?.matches('#workApp input, #workApp textarea, #workApp select')||$('photoViewer').open||reportDialog.open||$('appearanceDialog').open,
   replace(next,{force=false}={}){
     const prefs=next.preferences||{};
     const copy=JSON.parse(JSON.stringify(next));
@@ -324,19 +499,17 @@ window.htWork={
     Object.entries(settingsInputs).forEach(([key,input])=>{input.value=state.settings[key]});
     $('convention').value=state.convention||'À préciser';
     renderTheme();
-    $('seasonMode').value=prefs.season||'auto';
     $('seasonIntensity').value=prefs.intensity||'low';
-    $('weatherEnabled').checked=prefs.weather===true;
-    if(!$('weatherEnabled').checked)weather=null;
     if(force||!dayDraft)load();
     seasonRender();
-    if($('weatherEnabled').checked&&!weather)refreshWeather();
   },
   clear(){
     if(reportDialog.open)reportDialog.close();
+    if($('appearanceDialog').open)$('appearanceDialog').close();
+    if($('weatherPermission').open)$('weatherPermission').close();
     if($('photoViewer').open)$('photoViewer').close();
     ++weatherEpoch;gallery=[];$('photoFull').removeAttribute('src');weather=null;
-    $('day').value=localDate();$('month').value=localDate().slice(0,7);
+    $('day').value=localDate();$('month').value=localDate().slice(0,7);$('driveMonth').value=$('month').value;
     this.replace(emptyState(),{force:true});
   },
   download(data,name='heure-travaillee.json'){download(name,JSON.stringify(data),'application/json')}
