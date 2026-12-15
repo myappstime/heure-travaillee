@@ -392,7 +392,9 @@ test('la date, le mois en cours et la météo suivent les choix de l’utilisate
     ++forecastRequests;
     return route.fulfill({ json: { current: { temperature_2m: 12, weather_code: 0, is_day: 1 } } });
   });
-  await page.context().route('https://data.geopf.fr/**', route => route.fulfill({ json: { features: [] } }));
+  let place = { city: 'Paris', district: 'Paris 1er Arrondissement', label: 'Adresse de test à Paris' };
+  await page.context().route('https://data.geopf.fr/**', route =>
+    route.fulfill({ json: { features: [{ properties: place }] } }));
   await page.addInitScript(() => {
     navigator.geolocation.getCurrentPosition = success => success({ coords: { latitude: 48.8, longitude: 2.3 } });
   });
@@ -430,11 +432,18 @@ test('la date, le mois en cours et la météo suivent les choix de l’utilisate
   assert.match(await page.locator('#seasonTitle').textContent(), /Été/);
   await prompt.getByRole('button', { name: 'Autoriser' }).click();
   await page.locator('#weatherToggle').getByText(/12°/).waitFor();
+  await page.getByText('Paris · 1er', { exact: true }).waitFor();
   assert.equal(forecastRequests, 1);
   await page.reload();
   await page.locator('#weatherToggle').getByText(/12°/).waitFor();
   assert.equal(await prompt.isVisible(), false);
   await page.locator('#weatherToggle').click();
+  place = { city: 'Lyon', district: 'Lyon 2e Arrondissement', label: 'Adresse de test à Lyon' };
+  await page.locator('#weatherRefresh').click();
+  await page.getByText('Lyon · 2e', { exact: true }).waitFor();
+  place = { city: 'Bordeaux', label: 'Adresse de test à Bordeaux' };
+  await page.locator('#weatherRefresh').click();
+  await page.getByText('Bordeaux', { exact: true }).waitFor();
   await page.locator('#weatherDisable').click();
   assert.equal(await page.evaluate(() => localStorage.getItem('ht-weather-consent')), null);
 });
@@ -450,12 +459,12 @@ test('seules les notes de la dernière mise à jour sont affichées, même hors 
   await settings(page);
   await page.locator('#releaseNotes > summary').click();
   const history = page.locator('#releaseHistory');
-  const recent = history.locator('details[open] > summary').filter({ hasText: 'Navigation, météo et résumé des pauses' });
+  const recent = history.locator('details[open] > summary').filter({ hasText: 'Ville et arrondissement dans le bandeau météo' });
   assert.equal(await recent.locator('.release-version').textContent(), 'Version 1');
-  assert.ok(await history.getByText(/Les flèches autour de la date/).isVisible());
+  assert.ok(await history.getByText(/Le bandeau météo indique la ville/).isVisible());
   assert.equal(await history.locator('.release-entry').count(), 1);
-  assert.equal(await history.locator('.release-previous').textContent(), 'Version précédente : 1 · Application sans publicité');
-  assert.equal(await history.getByText(/Retrait de la balise Google Ads/).count(), 0);
+  assert.equal(await history.locator('.release-previous').textContent(), 'Version précédente : 1 · Navigation, météo et résumé des pauses');
+  assert.equal(await history.getByText(/Les flèches autour de la date/).count(), 0);
   assert.equal(await history.getByText('Version 1.6', { exact: true }).count(), 0);
 });
 

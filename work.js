@@ -110,6 +110,16 @@ function startWeather() {
   }
 }
 
+function weatherPlace(properties) {
+  const city = properties?.city?.trim();
+  if (!city) return 'Position GPS';
+  const districtSuffix = /(?:^|\s)([1-9]\d?)(?:er|e|ème)?\s+arrondissement$/i;
+  const district = properties.district?.trim().match(districtSuffix) || city.match(districtSuffix);
+  if (!district) return city;
+  const number = Number(district[1]);
+  return city.replace(districtSuffix, '') + ' · ' + number + (number === 1 ? 'er' : 'e');
+}
+
 async function refreshWeather() {
   if ($('workApp').hidden || !weatherEnabled || weatherBusy) return;
   weatherBusy = true;
@@ -129,9 +139,15 @@ async function refreshWeather() {
 
     let city = 'Position GPS';
     try {
-      const area = await fetch('https://data.geopf.fr/geocodage/reverse?lon=' + lon + '&lat=' + lat + '&limit=1');
+      const lookup = new URLSearchParams({
+        lon: position.coords.longitude.toFixed(3),
+        lat: position.coords.latitude.toFixed(3),
+        index: 'address',
+        limit: '1'
+      });
+      const area = await fetch('https://data.geopf.fr/geocodage/reverse?' + lookup);
       const place = await area.json();
-      city = place.features?.[0]?.properties?.label || city;
+      city = weatherPlace(place.features?.[0]?.properties);
     } catch {
       // The forecast can still be displayed without the place name.
     }

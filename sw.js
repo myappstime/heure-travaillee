@@ -1,5 +1,5 @@
 const PREFIX='heure-travaillee-'+self.registration.scope+'-';
-const C=PREFIX+'1-navigation-meteo-pauses';
+const C=PREFIX+'1-ville-arrondissement-meteo';
 const ASSETS=['./','./index.html','./version.json','./manifest.json','./icon-192.png','./icon-512.png','./app-icon.svg','./work.js','./account.js','./guest.js','./sync.js','./support.js','./work-data.js','./supabase-public.js','./vendor/supabase.js'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(ASSETS.map(u=>new Request(new URL(u,self.registration.scope),{cache:'reload'}))))));
 self.addEventListener('message',e=>{if(e.data?.type==='SKIP_WAITING')self.skipWaiting();});
