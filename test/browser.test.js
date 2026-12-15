@@ -376,10 +376,18 @@ test('un visiteur saisit ses heures localement et choisit un thème manuel ou au
   assert.equal(await page.locator('#end').inputValue(), '16:00');
 });
 
-test('une journée refusée par le stockage reste téléchargeable et peut être réenregistrée', { timeout: 60000 }, async t => {
+test('une journée refusée reste disponible après rechargement et une connexion fermée se rétablit', { timeout: 60000 }, async t => {
   const { device, url } = await start(t);
   const page = await device('iPhone 13');
   await page.addInitScript(() => {
+    const transaction = IDBDatabase.prototype.transaction;
+    IDBDatabase.prototype.transaction = function (store, mode) {
+      if (mode === 'readwrite' && window.htTestCloseStorage) {
+        window.htTestCloseStorage = false;
+        this.close();
+      }
+      return transaction.call(this, store, mode);
+    };
     const put = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (record, key) {
       if (window.htTestStorageFull && key === 'account:local-visitor') {
@@ -397,17 +405,23 @@ test('une journée refusée par le stockage reste téléchargeable et peut être
   await page.locator('#save').click();
   await page.locator('#daySaveStatus').getByText(/stockage local du navigateur est insuffisant/).waitFor();
   assert.equal(await page.locator('#end').inputValue(), '17:30');
+  await page.reload();
+  await page.locator('#daySaveStatus').getByText(/Une saisie du 03\/12\/2026 reste à enregistrer/).waitFor();
   const download = page.waitForEvent('download');
   await page.locator('#daySaveDownload').click();
   const backup = JSON.parse(await readFile(await (await download).path(), 'utf8'));
   assert.equal(backup.entries['2026-12-03'].start, '08:15');
   assert.equal(backup.entries['2026-12-03'].end, '17:30');
-  await page.evaluate(() => { window.htTestStorageFull = false; });
+  await page.locator('#daySaveResume').click();
+  assert.equal(await page.locator('#start').inputValue(), '08:15');
+  assert.equal(await page.locator('#end').inputValue(), '17:30');
+  await page.evaluate(() => { window.htTestCloseStorage = true; });
   await page.locator('#save').click();
   await page.locator('#daySaveIssue').waitFor({ state: 'hidden' });
   await page.reload();
   await page.locator('#day').fill('2026-12-03');
   assert.equal(await page.locator('#end').inputValue(), '17:30');
+  assert.equal(await page.locator('#daySaveIssue').isVisible(), false);
 });
 
 test('seules les notes de la dernière mise à jour sont affichées, même hors ligne', { timeout: 60000 }, async t => {

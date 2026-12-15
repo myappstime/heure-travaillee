@@ -46,29 +46,52 @@ export function mergeData(base, local, remote, choices = {}) {
 
 let database;
 function openDatabase() {
-  database ??= new Promise((resolve, reject) => {
+  if (database) return database;
+  const opening = new Promise((resolve, reject) => {
     const request = indexedDB.open('heure-travaillee-comptes', 1);
     request.onupgradeneeded = () => request.result.createObjectStore('work');
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const connection = request.result;
+      const forget = () => { if (database === opening) database = undefined; };
+      connection.onclose = forget;
+      connection.onversionchange = () => {
+        connection.close();
+        forget();
+      };
+      resolve(connection);
+    };
     request.onerror = () => reject(request.error);
   });
-  return database;
+  database = opening;
+  opening.catch(() => { if (database === opening) database = undefined; });
+  return opening;
 }
 
-export async function readCache(key) {
-  const db = await openDatabase();
-  return new Promise((resolve, reject) => {
-    const request = db.transaction('work').objectStore('work').get(key);
+async function useTransaction(mode, use) {
+  const opening = openDatabase();
+  const connection = await opening;
+  let transaction;
+  try {
+    transaction = connection.transaction('work', mode);
+  } catch (error) {
+    if (error?.name !== 'InvalidStateError') throw error;
+    if (database === opening) database = undefined;
+    transaction = (await openDatabase()).transaction('work', mode);
+  }
+  return use(transaction);
+}
+
+export function readCache(key) {
+  return useTransaction('readonly', transaction => new Promise((resolve, reject) => {
+    const request = transaction.objectStore('work').get(key);
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
-  });
+  }));
 }
 
 // The mutation and the legacy owner claim share one IndexedDB transaction.
-export async function editCache(userId, edit) {
-  const db = await openDatabase();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction('work', 'readwrite');
+export function editCache(userId, edit) {
+  return useTransaction('readwrite', transaction => new Promise((resolve, reject) => {
     const store = transaction.objectStore('work');
     const key = 'account:' + userId;
     const account = store.get(key);
@@ -89,16 +112,15 @@ export async function editCache(userId, edit) {
     };
     transaction.oncomplete = () => resolve(result);
     transaction.onabort = () => reject(failure || transaction.error || Error('Stockage local indisponible'));
-  });
+  }));
 }
 
-export async function localArchives(userId) {
-  const db = await openDatabase();
+export function localArchives(userId) {
   const prefix = 'archive:' + userId + ':';
-  return new Promise((resolve, reject) => {
-    const request = db.transaction('work').objectStore('work')
+  return useTransaction('readonly', transaction => new Promise((resolve, reject) => {
+    const request = transaction.objectStore('work')
       .getAll(IDBKeyRange.bound(prefix, prefix + '\uffff'));
     request.onsuccess = () => resolve(request.result.sort((a, b) => b.date.localeCompare(a.date)));
     request.onerror = () => reject(request.error);
-  });
+  }));
 }

@@ -104,6 +104,7 @@ function hideWork() {
 }
 
 function accountControls(visitor) {
+  work.resumeDaySave();
   el('accountTitle').textContent = visitor ? 'Mode visiteur' : 'Mon compte';
   el('inboxBell').hidden = visitor;
   el('syncNow').hidden = visitor;

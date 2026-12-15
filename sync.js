@@ -408,5 +408,5 @@ export function startSync(client, user, work, current) {
   el('accountBackups').ontoggle = () => {
     if (el('accountBackups').open) listBackups().catch(() => status('Sauvegardes locales indisponibles.'));
   };
-  return { open, save, restore, refresh, flush: () => write, canExit: () => !lastFailure };
+  return { recoveryScope: 'member:' + id, open, save, restore, refresh, flush: () => write, canExit: () => !lastFailure };
 }

@@ -72,5 +72,5 @@ export async function openGuest(work, current) {
       if (current()) list.textContent = 'Sauvegardes locales indisponibles.';
     }
   };
-  return { save, restore, flush: () => write, canExit: () => !failed };
+  return { recoveryScope: GUEST, save, restore, flush: () => write, canExit: () => !failed };
 }
