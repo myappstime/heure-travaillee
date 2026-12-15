@@ -4,6 +4,7 @@ import { readCache } from './work-data.js';
 import { startSync } from './sync.js';
 import { startSupport } from './support.js';
 import { openGuest } from './guest.js';
+import { startAds } from './ads.js';
 
 const el = id => document.getElementById(id);
 const work = window.htWork;
@@ -44,6 +45,13 @@ const modes = {
 
 let mode = 'login', active, identity, loginNotice, entering, generation = 0, logoutInProgress = false;
 let emailAction, admin, support, checkingAccess, guestMode = false, guestTransition = false;
+const ads = startAds(client, () => {
+  if (el('workApp').hidden) return;
+  if (guestMode) return 'visitor';
+  if (!active?.current()) return;
+  if (!active.admin && active.user.email?.toLowerCase() === 'tm--13@msn.com') return;
+  return active;
+});
 const notify = message => { el('authNotice').textContent = message; };
 
 function authMode(next, message = '') {
@@ -87,6 +95,7 @@ function authError(error) {
 
 function hideWork() {
   el('workApp').hidden = true;
+  ads.reset();
   el('accountGate').hidden = false;
   work.clear();
   el('accountEmail').textContent = '';
@@ -168,6 +177,7 @@ async function setup(session) {
     const role = offline ? null : await client.from('ht_admin').select('user_id').eq('user_id', user.id).maybeSingle();
     if (!current()) return;
     admin = !!role?.data;
+    active.admin = admin;
     support = startSupport(client, user, admin, current);
     accountControls(false);
     el('accountEmail').textContent = user.email;
@@ -393,6 +403,8 @@ async function refreshVisible() {
       if (role.data) {
         support?.clear();
         admin = true;
+        account.admin = true;
+        ads.refresh();
         support = startSupport(client, account.user, admin, account.current);
       }
     }

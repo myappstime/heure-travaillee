@@ -59,7 +59,7 @@ export function startSupport(client, user, admin, current) {
       const settings = checked(await query.select('ads_enabled').eq('singleton', true).single());
       if (!current()) return;
       adsToggle.checked = settings.ads_enabled;
-      adsStatus.textContent = settings.ads_enabled ? 'Diffusion autorisée.' : 'Publicités désactivées.';
+      adsStatus.textContent = settings.ads_enabled ? 'Publicités affichées pour votre compte.' : 'Publicités masquées pour votre compte.';
       loaded = true;
     } catch {
       if (current()) adsStatus.textContent = 'Réglage indisponible. Actualisez le panneau pour réessayer.';

@@ -153,7 +153,7 @@ function fixture() {
     }
     throw Error('Route REST inattendue ' + named);
   }
-  return { route, datasets, calls, forbidEmail: () => { smtpForbidden = true; } };
+  return { route, datasets, calls, premium, forbidEmail: () => { smtpForbidden = true; } };
 }
 
 async function start(t) {
@@ -186,6 +186,7 @@ async function start(t) {
     const page = await context.newPage();
     if (!weatherPrompt) {
       await page.addInitScript(() => {
+        if (window !== top) return;
         localStorage.setItem('ht-weather-consent', 'yes');
         navigator.geolocation.getCurrentPosition = (_success, fail) => fail({ code: 2 });
       });
@@ -285,9 +286,9 @@ test('l’admin règle les annonces et offre un mois, le membre voit sa progress
   await administrator.locator('#inboxBell').click();
   const toggle = administrator.locator('#adminAdsEnabled');
   await toggle.check();
-  await administrator.getByText('Diffusion autorisée.', { exact: true }).waitFor();
+  await administrator.getByText('Publicités affichées pour votre compte.', { exact: true }).waitFor();
   await toggle.uncheck();
-  await administrator.getByText('Publicités désactivées.', { exact: true }).waitFor();
+  await administrator.getByText('Publicités masquées pour votre compte.', { exact: true }).waitFor();
   await settings(administrator);
   await administrator.locator('#accountPanel').getByText('Offre Premium', { exact: true }).click();
   await administrator.locator('#managePremium').click();
@@ -746,4 +747,75 @@ test('le samedi utilise son horaire contractuel sans modifier les données du di
   assert.deepEqual(entries['2026-12-13'], oldSunday);
   assert.equal(entries['2026-12-19'].t, 240);
   assert.equal(entries['2026-12-19'].d, 60);
+});
+
+test('la bannière dépend du consentement, du compte Premium et du réglage personnel de l’administration', { timeout: 60000 }, async t => {
+  const { backend, device, url } = await start(t);
+  const adminPage = await device('Desktop Chrome');
+  const visitor = await device('iPhone 13');
+  const member = await device('Pixel 7');
+  const banner = page => page.frameLocator('#advertisingSlot iframe').getByText('Annonce de test isolée');
+  const loads = new Map();
+  for (const page of [visitor, member, adminPage]) {
+    loads.set(page, 0);
+    await page.context().route('https://unfoldedtrade.com/**', async route => {
+      loads.set(page, loads.get(page) + 1);
+      assert.equal(route.request().headers().referer, undefined);
+      return route.fulfill({ contentType: 'application/javascript', body:
+        `let isolated = false;
+        try { top.document.body; } catch { isolated = true; }
+        document.body.textContent = isolated && self.origin === 'null' && !document.referrer
+          ? 'Annonce de test isolée' : 'Isolation manquante';`
+      });
+    });
+    await page.goto(url);
+  }
+  await visitor.locator('#authGuest').click();
+  await login(member, alice);
+  await login(adminPage, admin);
+  for (const page of [visitor, member, adminPage]) await page.locator('[data-tab=pay]').click();
+  await visitor.locator('#adAccept').waitFor();
+  await member.locator('#adAccept').waitFor();
+  assert.equal(await adminPage.locator('#advertising').isVisible(), false);
+  assert.deepEqual([...loads.values()], [0, 0, 0]);
+  await visitor.locator('#adDecline').click();
+  assert.equal(await visitor.locator('#advertising').isVisible(), false);
+  assert.equal(loads.get(visitor), 0);
+  await settings(visitor);
+  await visitor.getByText('Préférences publicitaires', { exact: true }).click();
+  await visitor.locator('#adPrivacyChoice').selectOption('yes');
+  await visitor.locator('[data-tab=pay]').click();
+  await banner(visitor).waitFor();
+  await member.locator('#adAccept').click();
+  await banner(member).waitFor();
+
+  const toggle = adminPage.locator('#adminAdsEnabled');
+  await adminPage.locator('#inboxBell').click();
+  await toggle.check();
+  await adminPage.getByText('Publicités affichées pour votre compte.').waitFor();
+  const paid = { premium_until: new Date(Date.now() + 86400000).toISOString(), confirmed_videos: 0 };
+  backend.premium.set(admin.id, paid);
+  await adminPage.locator('[data-tab=pay]').click();
+  await adminPage.locator('#adAccept').click();
+  await banner(adminPage).waitFor();
+  await adminPage.locator('#inboxBell').click();
+  await toggle.uncheck();
+  await adminPage.getByText('Publicités masquées pour votre compte.').waitFor();
+  const personalSettings = adminPage.waitForResponse(response => response.url().includes('/rest/v1/ht_ad_settings'));
+  await adminPage.locator('[data-tab=pay]').click();
+  await personalSettings;
+  assert.equal(await adminPage.locator('#advertisingSlot iframe').count(), 0);
+  assert.equal(loads.get(adminPage), 1);
+  await banner(visitor).waitFor();
+  await banner(member).waitFor();
+
+  backend.premium.set(alice.id, paid);
+  await member.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await member.locator('#advertisingSlot iframe').waitFor({ state: 'detached' });
+  assert.equal(loads.get(member), 1);
+  await settings(visitor);
+  await visitor.locator('#adPrivacyChoice').selectOption('no');
+  await visitor.locator('[data-tab=pay]').click();
+  assert.equal(await visitor.locator('#advertisingSlot iframe').count(), 0);
+  assert.equal(loads.get(visitor), 1);
 });
