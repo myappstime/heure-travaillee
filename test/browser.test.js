@@ -23,6 +23,8 @@ function session(user) {
 }
 
 function fixture() {
+  const premium = new Map();
+  let adsEnabled = false;
   const datasets = new Map(), requests = [], messages = [], notices = [], backups = [];
   const calls = [];
   let smtpForbidden = false;
@@ -68,6 +70,23 @@ function fixture() {
     const actor = token && JSON.parse(Buffer.from(token, 'base64url')).sub;
     if (!actor) return respond({ code: '42501' }, 401);
     if (named === 'ht_admin') return result(actor === admin.id ? [{ user_id: actor }] : []);
+    if (named === 'ht_ad_settings') {
+      if (method === 'PATCH') {
+        if (actor !== admin.id) return respond({ code: '42501' }, 403);
+        adsEnabled = body.ads_enabled;
+      }
+      return result([{ ads_enabled: adsEnabled }]);
+    }
+    if (named === 'ht_premium') {
+      const owner = field('user_id');
+      return result(owner === actor && premium.has(owner) ? [premium.get(owner)] : []);
+    }
+    if (named === 'ht_offer_premium_month') {
+      if (actor !== admin.id) return respond({ code: '42501' }, 403);
+      const until = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+      premium.set(body.member_id, { premium_until: until, confirmed_videos: 0 });
+      return respond(until);
+    }
     if (named === 'ht_members') {
       const members = users.filter(user => field('user_id')?.startsWith('.') || !field('user_id') || user.id === field('user_id'))
         .filter(user => actor === admin.id || user.id === actor);
@@ -243,6 +262,38 @@ test('migration 1.6, synchronisation et comptes séparés sur profils iPhone et 
   for (const page of [iphone, android]) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
   }
+});
+
+test('l’admin règle les annonces et offre un mois, le membre voit sa progression', { timeout: 60000 }, async t => {
+  const { device, url } = await start(t);
+  const administrator = await device('Desktop Chrome');
+  const member = await device('iPhone 13');
+  await member.goto(url);
+  await login(member, alice);
+  await settings(member);
+  await member.locator('#premiumAccount summary').click();
+  await member.getByText('Il reste 15 vidéos à regarder.', { exact: true }).waitFor();
+  await member.locator('#inboxBell').click();
+  assert.equal(await member.locator('#adminAdSettings').isVisible(), false);
+
+  await administrator.goto(url);
+  await login(administrator, admin);
+  await administrator.locator('#inboxBell').click();
+  const toggle = administrator.locator('#adminAdsEnabled');
+  await toggle.check();
+  await administrator.getByText('Diffusion autorisée.', { exact: true }).waitFor();
+  await toggle.uncheck();
+  await administrator.getByText('Publicités désactivées.', { exact: true }).waitFor();
+  await administrator.locator('#membersButton').click();
+  await administrator.locator('#memberList article').filter({ hasText: alice.email })
+    .getByRole('button', { name: 'Offrir 1 mois Premium' }).click();
+  await administrator.locator('#supportStatus').getByText(/Premium offert/).waitFor();
+
+  await member.reload();
+  await settings(member);
+  await member.locator('#premiumAccount summary').click();
+  await member.locator('#premiumStatus').getByText(/Premium actif jusqu’au/).waitFor();
+  assert.equal(await member.locator('#premiumProgress').isVisible(), false);
 });
 
 test('notifications privées, réponse administrateur, inscription et récupération', { timeout: 60000 }, async t => {

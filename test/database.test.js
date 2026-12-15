@@ -115,3 +115,51 @@ test('la migration conserve les lignes et applique les permissions, notification
   await login(alice);
   await reject(rows('insert into public.ht_messages (request_id,body) values ($1,$2)', [thread, 'Conversation déjà fermée']));
 });
+
+test('les cadeaux Premium et les vidéos confirmées respectent les droits et les doublons', async t => {
+  const db = await PGlite.create();
+  t.after(() => db.close());
+  const query = async (sql, params) => (await db.query(sql, params)).rows[0];
+  const login = async (role, user = '') => {
+    await db.exec('reset role');
+    await query("select set_config('request.jwt.claim.sub', $1, false)", [user]);
+    await db.exec('set role ' + role);
+  };
+  await db.exec(await readFile(new URL('./database-fixture.sql', import.meta.url), 'utf8'));
+  await query("insert into auth.users (id,email,email_confirmed_at) values ($1,'tm--13@msn.com',now()),($2,'alice@example.com',now()),($3,'bob@example.com',now())", [admin, alice, bob]);
+  await query('insert into public.ht_admin (user_id) values ($1)', [admin]);
+  await db.exec(await readFile(new URL('../supabase/migrations/20261213143011_version_1_multi_utilisateur.sql', import.meta.url), 'utf8'));
+  await db.exec('create role service_role bypassrls');
+  await db.exec(await readFile(new URL('../supabase/migrations/20261215200243_publicites_acces_premium.sql', import.meta.url), 'utf8'));
+
+  await login('anon');
+  await assert.rejects(query("select public.ht_credit_premium_video($1,'fake')", [alice]), { code: '42501' });
+  await login('authenticated', alice);
+  await assert.rejects(query("select public.ht_credit_premium_video($1,'fake')", [alice]), { code: '42501' });
+  await assert.rejects(query('select public.ht_offer_premium_month($1)', [alice]), { code: '42501' });
+  assert.equal(await query('update public.ht_ad_settings set ads_enabled=true returning ads_enabled'), undefined);
+  await assert.rejects(query('insert into public.ht_premium(user_id, premium_until) values ($1,now())', [alice]), { code: '42501' });
+
+  await login('service_role');
+  const credit = (member, event) => query('select public.ht_credit_premium_video($1,$2) as accepted', [member, event]);
+  assert.deepEqual(await credit(alice, 'disabled'), { accepted: false });
+  await login('authenticated', admin);
+  assert.deepEqual(await query('update public.ht_ad_settings set ads_enabled=true returning ads_enabled'), { ads_enabled: true });
+  const firstGift = await query('select public.ht_offer_premium_month($1) as expires', [bob]);
+  const secondGift = await query('select public.ht_offer_premium_month($1) as expires', [bob]);
+  assert.ok(+secondGift.expires > +firstGift.expires);
+
+  await login('service_role');
+  for (let view = 1; view < 15; view++) assert.deepEqual(await credit(alice, 'view-' + view), { accepted: true });
+  assert.deepEqual(await credit(alice, 'view-1'), { accepted: false });
+  assert.deepEqual(await query('select premium_until, confirmed_videos from public.ht_premium where user_id=$1', [alice]),
+    { premium_until: null, confirmed_videos: 14 });
+  assert.deepEqual(await credit(alice, 'view-15'), { accepted: true });
+  assert.deepEqual(await credit(alice, 'view-16'), { accepted: false });
+
+  await login('authenticated', alice);
+  assert.equal(await query('select premium_until from public.ht_premium where user_id=$1', [bob]), undefined);
+  assert.deepEqual(await query('select premium_until > now() as live, confirmed_videos from public.ht_premium where user_id=$1', [alice]),
+    { live: true, confirmed_videos: 0 });
+  assert.equal(await query('update public.ht_premium set premium_until=null where user_id=$1 returning user_id', [alice]), undefined);
+});

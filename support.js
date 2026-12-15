@@ -35,6 +35,31 @@ export function startSupport(client, user, admin, current) {
   el('supportTitle').textContent = admin ? 'Administration et messagerie' : 'Messagerie';
   el('membersButton').hidden = !admin;
   el('newRequest').hidden = admin;
+  const adsToggle = el('adminAdsEnabled');
+  const adsStatus = el('adminAdsStatus');
+  let adsBusy = false;
+
+  async function loadAdSettings(enabled) {
+    if (!admin || !current() || adsBusy) return;
+    adsBusy = true;
+    adsToggle.disabled = true;
+    let loaded = false;
+    try {
+      let query = client.from('ht_ad_settings');
+      if (typeof enabled === 'boolean') query = query.update({ ads_enabled: enabled });
+      const settings = checked(await query.select('ads_enabled').eq('singleton', true).single());
+      if (!current()) return;
+      adsToggle.checked = settings.ads_enabled;
+      adsStatus.textContent = settings.ads_enabled ? 'Diffusion autorisée.' : 'Publicités désactivées.';
+      loaded = true;
+    } catch {
+      if (current()) adsStatus.textContent = 'Réglage indisponible. Actualisez le panneau pour réessayer.';
+    } finally {
+      adsBusy = false;
+      if (current()) adsToggle.disabled = !loaded;
+    }
+  }
+  adsToggle.onchange = () => loadAdSettings(adsToggle.checked);
 
   function setBadge(count) {
     el('inboxBadge').hidden = !count;
@@ -145,7 +170,17 @@ export function startSupport(client, user, admin, current) {
       });
       const contact = action('Écrire', () => openComposer(member));
       contact.disabled = member.suspended;
-      buttons.append(contact, suspend);
+      const premium = action('Offrir 1 mois Premium', async () => {
+        if (!confirm('Offrir un mois Premium à ' + member.email + ' ?')) return;
+        premium.disabled = true;
+        try {
+          const expiresAt = checked(await client.rpc('ht_offer_premium_month', { member_id: member.user_id }));
+          say('Premium offert à ' + member.email + ' jusqu’au ' + date(expiresAt) + '.');
+        } catch { problem(); }
+        finally { premium.disabled = member.suspended; }
+      });
+      premium.disabled = member.suspended;
+      buttons.append(contact, suspend, premium);
       row.append(node('strong', member.email, 'account-email'),
         node('p', (member.suspended ? 'Suspendu' : 'Actif') + ' · Inscription le ' + date(member.created_at)),
         buttons);
@@ -285,11 +320,12 @@ export function startSupport(client, user, admin, current) {
     window.htWork.tab('support');
     badge();
     listThreads(true).catch(problem);
+    loadAdSettings();
   };
   el('supportRefresh').onclick = async () => {
     say('');
     try {
-      await Promise.all([badge(), listThreads(true)]);
+      await Promise.all([badge(), listThreads(true), loadAdSettings()]);
       if (threadId) await openThread(threadId);
     } catch { problem(); }
   };
@@ -325,6 +361,10 @@ export function startSupport(client, user, admin, current) {
     for (const name of ['requestForm', 'replyForm']) el(name).reset();
     for (const name of ['requestForm', 'threadPanel', 'membersPanel', 'supportNotifications']) el(name).hidden = true;
     for (const name of ['threadTitle', 'threadInfo', 'supportStatus']) el(name).textContent = '';
+    el('adminAdSettings').hidden = !admin;
+    adsToggle.disabled = true;
+    adsToggle.checked = false;
+    adsStatus.textContent = '';
   }
   clear();
   return { badge, clear };
