@@ -387,12 +387,12 @@ test('seules les notes de la dernière mise à jour sont affichées, même hors 
   await settings(page);
   await page.locator('#releaseNotes > summary').click();
   const history = page.locator('#releaseHistory');
-  const recent = history.locator('details[open] > summary').filter({ hasText: 'Relevé mensuel et connexion' });
+  const recent = history.locator('details[open] > summary').filter({ hasText: 'Application sans publicité' });
   assert.equal(await recent.locator('.release-version').textContent(), 'Version 1');
-  assert.ok(await history.getByText(/Date et durée des heures supplémentaires en vert/).isVisible());
+  assert.ok(await history.getByText(/Retrait de la balise Google Ads/).isVisible());
   assert.equal(await history.locator('.release-entry').count(), 1);
-  assert.equal(await history.locator('.release-previous').textContent(), 'Version précédente : 1 · Accès visiteur et thème automatique');
-  assert.equal(await history.getByText('Thème clair ou sombre selon l’heure locale, avec le choix d’un réglage manuel.', { exact: true }).count(), 0);
+  assert.equal(await history.locator('.release-previous').textContent(), 'Version précédente : 1 · Relevé mensuel et connexion');
+  assert.equal(await history.getByText(/Date et durée des heures supplémentaires en vert/).count(), 0);
   assert.equal(await history.getByText('Version 1.6', { exact: true }).count(), 0);
 });
 
@@ -400,7 +400,7 @@ test('un ancien consentement Google Ads ne déclenche aucun suivi des inscriptio
   const { device, url } = await start(t);
   const page = await device('Pixel 7');
   const requested = [];
-  await page.context().route('https://www.googletagmanager.com/**', route => {
+  await page.context().route(/^https:\/\/(?:www\.googletagmanager\.com|bauval\.org|abscloud\.org)\//, route => {
     requested.push(route.request().url());
     return route.fulfill({ contentType: 'application/javascript', body: '/* Tag simulée */' });
   });
@@ -416,6 +416,10 @@ test('un ancien consentement Google Ads ne déclenche aucun suivi des inscriptio
 
   await page.goto(url + '?code=fixture-signup');
   await page.locator('#workApp').waitFor();
+  await settings(page);
+  await page.locator('#settingsGuest').click();
+  await page.locator('#today').waitFor();
+  assert.equal(await page.locator('#fundingNotice').count(), 0);
   assert.deepEqual(requested, []);
   assert.equal(await page.evaluate(() => typeof window.gtag), 'undefined');
 });
