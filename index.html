@@ -27,6 +27,21 @@ nav{background:var(--card);padding:8px max(8px,calc((100vw - 560px)/2)) calc(8px
 #support{background:none;border:0;padding:0}
 #syncStatus{display:block;margin:8px 0}
 #syncIssue label{margin:12px 0}
+#accountPanel > h2{margin-bottom:6px}
+#accountPanel .account-email{margin:0}
+.account-block{margin-top:14px;padding:0 12px;border:1px solid var(--border);border-radius:14px}
+.account-block > summary{padding:12px 0;font-weight:650;cursor:pointer}
+.account-block[open] > summary{border-bottom:1px solid var(--border)}
+#premiumAccount{background:color-mix(in srgb,#168b63 8%,var(--card));border-color:color-mix(in srgb,#168b63 34%,var(--border))}
+#premiumAccount summary,.premium-gift{color:#17674f}
+body.dark #premiumAccount summary,body.dark .premium-gift{color:#80dabc}
+#premiumStatus{font-weight:650;margin:12px 0}
+#premiumVideoCount{display:block;width:100%;accent-color:#168b63}
+#premiumVideosRemaining{margin:8px 0}
+#premiumProgress small{display:block;margin-bottom:12px}
+#managePremium{margin:0 0 12px}
+#birthdayForm{margin:4px 0 12px}
+#support .premium-gift{background:color-mix(in srgb,#168b63 8%,var(--card));border-color:color-mix(in srgb,#168b63 34%,var(--border))}
 @media(max-width:355px){header h1{font-size:19px}.account-actions{gap:4px}#theme{padding:9px}}
 #authGuest{display:block;margin-top:12px}
 #themeMode{max-width:220px}
@@ -204,17 +219,11 @@ body.dark .auth-links button.alt{color:#52d49a}
 <p class="account-email" id="accountEmail"></p><small id="syncStatus" role="status"></small>
 <button type="button" id="syncNow" class="alt">Synchroniser</button>
 <button type="button" id="signOut" class="alt">Se déconnecter</button>
-<button type="button" id="settingsGuest" class="alt">Passer en visiteur</button>
 <button type="button" id="failedSave" class="alt" hidden>Télécharger la dernière saisie</button>
-<div id="legacyPanel" hidden><p id="legacyStatus" role="status">Des données de la version 1.6 sont présentes sur cet appareil.</p>
-<button type="button" id="legacyImport">Importer dans ce compte</button>
-<button type="button" id="legacyExport" class="alt">Télécharger la sauvegarde locale</button></div>
 <div id="syncIssue" hidden><h3>Modifications à vérifier</h3><div id="syncChoices"></div>
 <button type="button" id="syncResolve">Appliquer les choix</button></div>
-<details id="accountBackups"><summary>Sauvegardes avant remplacement</summary><div id="backupList"></div></details>
-</div>
-<details id="premiumAccount" class="panel" hidden>
-  <summary>Mon offre</summary>
+<details id="premiumAccount" class="account-block" hidden>
+  <summary>Offre Premium</summary>
   <p id="premiumStatus" role="status"></p>
   <div id="premiumProgress" hidden>
     <label for="premiumVideoCount">Vidéos confirmées</label>
@@ -222,24 +231,40 @@ body.dark .auth-links button.alt{color:#52d49a}
     <p id="premiumVideosRemaining"></p>
     <small>Un mois Premium est accordé après 15 vidéos confirmées. Les vidéos sont indisponibles pour le moment.</small>
   </div>
+  <button type="button" id="managePremium" class="alt" hidden>Gérer les offres des membres</button>
 </details>
-<form id="birthdayForm" class="panel" aria-labelledby="birthdayTitle">
-  <h2 id="birthdayTitle">Anniversaire</h2>
-  <div class="grid">
-    <label>Jour<input id="birthdayDay" type="number" min="1" max="31" step="1" inputmode="numeric"></label>
-    <label>Mois<select id="birthdayMonth"><option value="">Choisir un mois</option></select></label>
-  </div>
-  <label><input id="birthdayAnimation" type="checkbox" checked> Confettis le jour de mon anniversaire</label>
-  <button type="submit" id="birthdaySave">Enregistrer</button>
-  <button type="button" class="alt" id="birthdayRemove" hidden>Effacer la date</button>
-  <p id="birthdayStatus" role="status"></p>
-</form>
-<h2>Mon contrat</h2><div id="fields"></div><label>Convention déclarée<select id="convention"><option>À préciser</option><option>Ouvriers bâtiment jusqu’à 10 salariés (IDCC 1596)</option><option>Ouvriers bâtiment plus de 10 salariés (IDCC 1597)</option><option>Ouvriers travaux publics (IDCC 1702)</option><option>ETAM bâtiment (IDCC 2609)</option><option>ETAM travaux publics (IDCC 2614)</option><option>Cadres bâtiment (IDCC 2420)</option><option>Cadres travaux publics (IDCC 3212)</option></select></label><small>Profil déclaratif : aucun barème conventionnel automatique vérifié. Renseigner les taux et indemnités applicables à votre contrat.</small><p><button id="backup">Sauvegarder mes données</button><label>Restaurer une sauvegarde<input type="file" id="restore" accept="application/json"></label></p><div class="panel"><h2>Mises à jour</h2><p>Version installée : 1</p><p id="latestVersion">Dernière version connue : 1</p><p id="updateStatus" role="status">Recherche non effectuée.</p><button id="checkUpdate">Rechercher une mise à jour</button> <button id="applyUpdate" hidden>Mettre à jour maintenant</button><label><input style="width:auto" type="checkbox" id="autoUpdate"> Installation automatique au démarrage</label>
+<details class="account-block" id="birthdayAccount">
+  <summary id="birthdayTitle">Anniversaire</summary>
+  <form id="birthdayForm" aria-labelledby="birthdayTitle">
+    <div class="grid">
+      <label>Jour<input id="birthdayDay" type="number" min="1" max="31" step="1" inputmode="numeric"></label>
+      <label>Mois<select id="birthdayMonth"><option value="">Choisir un mois</option></select></label>
+    </div>
+    <label><input id="birthdayAnimation" type="checkbox" checked> Confettis le jour de mon anniversaire</label>
+    <button type="submit" id="birthdaySave">Enregistrer</button>
+    <button type="button" class="alt" id="birthdayRemove" hidden>Effacer la date</button>
+    <p id="birthdayStatus" role="status"></p>
+  </form>
+</details>
+</div>
+<h2>Mon contrat</h2><div id="fields"></div><label>Convention déclarée<select id="convention"><option>À préciser</option><option>Ouvriers bâtiment jusqu’à 10 salariés (IDCC 1596)</option><option>Ouvriers bâtiment plus de 10 salariés (IDCC 1597)</option><option>Ouvriers travaux publics (IDCC 1702)</option><option>ETAM bâtiment (IDCC 2609)</option><option>ETAM travaux publics (IDCC 2614)</option><option>Cadres bâtiment (IDCC 2420)</option><option>Cadres travaux publics (IDCC 3212)</option></select></label><small>Profil déclaratif : aucun barème conventionnel automatique vérifié. Renseigner les taux et indemnités applicables à votre contrat.</small><div class="panel"><h2>Mises à jour</h2><p>Version installée : 1</p><p id="latestVersion">Dernière version connue : 1</p><p id="updateStatus" role="status">Recherche non effectuée.</p><button id="checkUpdate">Rechercher une mise à jour</button> <button id="applyUpdate" hidden>Mettre à jour maintenant</button><label><input style="width:auto" type="checkbox" id="autoUpdate"> Installation automatique au démarrage</label>
 <details id="releaseNotes">
   <summary>Historique des mises à jour</summary>
   <div id="releaseHistory"></div>
   <p id="releaseStatus" role="status"></p>
-</details></div></section><section id="support" hidden>
+</details></div>
+<details id="dataRecovery" class="panel">
+  <summary>Récupération des données</summary>
+  <div id="legacyPanel" hidden>
+    <p id="legacyStatus" role="status"></p>
+    <button type="button" id="legacyImport">Importer dans ce compte</button>
+    <button type="button" id="legacyExport" class="alt">Télécharger la sauvegarde locale</button>
+  </div>
+  <details id="accountBackups" hidden><summary>Sauvegardes avant remplacement</summary><div id="backupList"></div></details>
+  <button type="button" id="backup" class="alt">Télécharger une sauvegarde</button>
+  <label>Restaurer une sauvegarde<input type="file" id="restore" accept="application/json"></label>
+</details>
+</section><section id="support" hidden>
 <div class="panel"><h2 id="supportTitle">Messagerie</h2>
 <p id="supportStatus" role="status"></p>
 <div id="supportNotifications" hidden>

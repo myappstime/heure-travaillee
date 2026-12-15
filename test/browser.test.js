@@ -228,6 +228,8 @@ test('migration 1.6, synchronisation et comptes séparés sur profils iPhone et 
   assert.equal(await iphone.locator('#workApp').isVisible(), false);
   await login(iphone, alice);
   await settings(iphone);
+  assert.equal(await iphone.locator('#legacyImport').isVisible(), false);
+  await iphone.locator('#dataRecovery > summary').click();
   await iphone.locator('#legacyImport').click();
   await iphone.waitForFunction(() => document.getElementById('legacyStatus').textContent.includes('Import enregistré dans ce compte'));
   assert.equal(backend.datasets.get(alice.id).payload.entries[day].interventions[0].photos[0], picture);
@@ -254,6 +256,7 @@ test('migration 1.6, synchronisation et comptes séparés sur profils iPhone et 
   await iphone.locator('#authForm').waitFor();
   await login(iphone, bob);
   await settings(iphone);
+  await iphone.locator('#dataRecovery > summary').click();
   assert.equal(await iphone.locator('#legacyPanel').isVisible(), false);
   await iphone.locator('[data-tab=today]').click();
   await iphone.locator('#day').fill(day);
@@ -271,7 +274,8 @@ test('l’admin règle les annonces et offre un mois, le membre voit sa progress
   await member.goto(url);
   await login(member, alice);
   await settings(member);
-  await member.locator('#premiumAccount summary').click();
+  await member.locator('#accountPanel').getByText('Offre Premium', { exact: true }).click();
+  assert.equal(await member.locator('#managePremium').isVisible(), false);
   await member.getByText('Il reste 15 vidéos à regarder.', { exact: true }).waitFor();
   await member.locator('#inboxBell').click();
   assert.equal(await member.locator('#adminAdSettings').isVisible(), false);
@@ -284,7 +288,9 @@ test('l’admin règle les annonces et offre un mois, le membre voit sa progress
   await administrator.getByText('Diffusion autorisée.', { exact: true }).waitFor();
   await toggle.uncheck();
   await administrator.getByText('Publicités désactivées.', { exact: true }).waitFor();
-  await administrator.locator('#membersButton').click();
+  await settings(administrator);
+  await administrator.locator('#accountPanel').getByText('Offre Premium', { exact: true }).click();
+  await administrator.locator('#managePremium').click();
   await administrator.locator('#memberList article').filter({ hasText: alice.email })
     .getByRole('button', { name: 'Offrir 1 mois Premium' }).click();
   await administrator.locator('#supportStatus').getByText(/Premium offert/).waitFor();
@@ -387,6 +393,7 @@ test('la copie locale reste disponible hors ligne et un conflit conserve les deu
   await local.locator('#syncResolve').click();
   await local.locator('#syncStatus').getByText('Synchronisé', { exact: true }).waitFor();
   assert.equal(backend.datasets.get(alice.id).payload.entries[day].end, '18:00');
+  await local.locator('#dataRecovery > summary').click();
   await local.locator('#accountBackups summary').click();
   await local.locator('#backupList').getByText(/Première copie avant fusion/).waitFor();
   await local.locator('#backupList').getByText(/Seconde copie avant fusion/).waitFor();
@@ -430,7 +437,10 @@ test('un visiteur saisit ses heures localement et choisit un thème manuel ou au
   assert.notEqual(await page.locator('#start').inputValue(), '08:00', 'La journée visiteur est distincte du compte');
   assert.equal(backend.datasets.has(bob.id), false);
   await settings(page);
-  await page.locator('#settingsGuest').click();
+  assert.equal(await page.locator('#settingsGuest').count(), 0);
+  assert.equal(await page.locator('#authGuest').isVisible(), false);
+  await page.locator('#signOut').click();
+  await page.locator('#authGuest').click();
   await page.locator('#workApp').waitFor();
   assert.equal(await page.locator('#end').inputValue(), '16:00');
 });
@@ -507,6 +517,7 @@ test('l’anniversaire reste propre à chaque espace et les confettis jouent une
   await iphone.locator('#authGuest').click();
   await iphone.locator('#weatherLater').click();
   await settings(iphone);
+  await iphone.locator('#accountPanel').getByText('Anniversaire', { exact: true }).click();
   const greeting = iphone.locator('#birthdayGreeting');
   const pieces = iphone.locator('#birthdayConfetti .birthday-confetto');
   await iphone.locator('#birthdayDay').fill('15');
@@ -537,6 +548,7 @@ test('l’anniversaire reste propre à chaque espace et les confettis jouent une
   await iphone.locator('#signOut').click();
   await login(iphone, alice);
   await settings(iphone);
+  await iphone.locator('#accountPanel').getByText('Anniversaire', { exact: true }).click();
   assert.equal(await iphone.locator('#birthdayDay').inputValue(), '');
   await iphone.locator('#birthdayDay').fill('16');
   await iphone.locator('#birthdayMonth').selectOption('12');
@@ -557,6 +569,7 @@ test('l’anniversaire reste propre à chaque espace et les confettis jouent une
   assert.ok(await android.locator('#birthdayGreeting').isVisible());
   assert.equal(await android.locator('#birthdayConfetti .birthday-confetto').count(), 0);
   await settings(android);
+  await android.locator('#accountPanel').getByText('Anniversaire', { exact: true }).click();
   assert.equal(await android.locator('#birthdayDay').inputValue(), '16');
   await android.locator('#birthdayRemove').click();
   await android.locator('#birthdayStatus').getByText('Date effacée.', { exact: true }).waitFor();
@@ -604,7 +617,10 @@ test('un ancien consentement Google Ads ne déclenche aucun suivi des inscriptio
   await page.goto(url + '?code=fixture-signup');
   await page.locator('#workApp').waitFor();
   await settings(page);
-  await page.locator('#settingsGuest').click();
+  assert.equal(await page.locator('#settingsGuest').count(), 0);
+  assert.equal(await page.locator('#authGuest').isVisible(), false);
+  await page.locator('#signOut').click();
+  await page.locator('#authGuest').click();
   await page.locator('#today').waitFor();
   assert.equal(await page.locator('#fundingNotice').count(), 0);
   assert.deepEqual(requested, []);
@@ -689,4 +705,45 @@ test('le relevé mensuel conserve les pauses et détaille les déductions dans l
   await page.locator('#monthlyReport').waitFor({ state: 'hidden' });
   await page.waitForFunction(() => document.getElementById('monthlyReportText').value === '');
   assert.equal(await preview.locator('time').count(), 0);
+});
+
+test('le samedi utilise son horaire contractuel sans modifier les données du dimanche', { timeout: 60000 }, async t => {
+  const { backend, device, url } = await start(t);
+  const oldSunday = { k: 'Travail', w: 120, d: 0, t: 120, start: '08:00', end: '10:00', pause: false };
+  backend.datasets.set(alice.id, {
+    revision: 1,
+    payload: { settings: { sun: 2 }, entries: { '2026-12-13': oldSunday } }
+  });
+  const iphone = await device('iPhone 13');
+  await iphone.goto(url);
+  await login(iphone, alice);
+  await settings(iphone);
+  assert.equal(await iphone.getByLabel('Dimanche (h)', { exact: true }).count(), 0);
+  assert.equal(await iphone.locator('#backup').isVisible(), false);
+  assert.equal(await iphone.locator('#restore').isVisible(), false);
+  assert.equal(await iphone.locator('#accountBackups').isVisible(), false);
+  const saturday = iphone.getByLabel('Samedi (h)', { exact: true });
+  assert.equal(await saturday.inputValue(), '0');
+  await saturday.fill('4');
+  await saturday.press('Tab');
+  await synchronized(iphone);
+  await iphone.locator('[data-tab=today]').click();
+  await iphone.locator('#day').fill('2026-12-19');
+  assert.equal(await iphone.locator('#kind').inputValue(), 'Travail');
+  await iphone.locator('#start').fill('08:00');
+  await iphone.locator('#end').fill('14:00');
+  await iphone.locator('#save').click();
+  await settings(iphone);
+  await synchronized(iphone);
+
+  const android = await device('Pixel 7');
+  await android.goto(url);
+  await login(android, alice);
+  await settings(android);
+  assert.equal(await android.getByLabel('Samedi (h)', { exact: true }).inputValue(), '4');
+  const { settings: savedSettings, entries } = backend.datasets.get(alice.id).payload;
+  assert.equal(savedSettings.sun, 2);
+  assert.deepEqual(entries['2026-12-13'], oldSunday);
+  assert.equal(entries['2026-12-19'].t, 240);
+  assert.equal(entries['2026-12-19'].d, 60);
 });

@@ -92,8 +92,8 @@ function hideWork() {
   el('accountEmail').textContent = '';
   for (const id of ['legacyPanel', 'syncIssue', 'syncAlert', 'failedSave']) el(id).hidden = true;
   for (const id of ['syncChoices', 'backupList', 'syncStatus', 'legacyStatus']) el(id).replaceChildren();
-  el('accountBackups').open = false;
-  el('premiumAccount').open = false;
+  for (const id of ['dataRecovery', 'accountBackups', 'birthdayAccount', 'premiumAccount']) el(id).open = false;
+  el('managePremium').hidden = true;
   el('premiumAccount').hidden = true;
   el('premiumProgress').hidden = true;
   el('premiumStatus').textContent = '';
@@ -108,7 +108,7 @@ function accountControls(visitor) {
   el('accountTitle').textContent = visitor ? 'Mode visiteur' : 'Mon compte';
   el('inboxBell').hidden = visitor;
   el('syncNow').hidden = visitor;
-  el('settingsGuest').hidden = visitor;
+  el('accountBackups').hidden = visitor;
   el('premiumAccount').hidden = visitor;
   el('signOut').textContent = visitor ? 'Retour à l’espace membre' : 'Se déconnecter';
 }
@@ -270,7 +270,6 @@ async function leaveGuest() {
 }
 
 el('authGuest').onclick = continueGuest;
-el('settingsGuest').onclick = continueGuest;
 el('signOut').onclick = () => guestMode ? leaveGuest() : signOut();
 el('authLogout').onclick = () => signOut();
 el('authLogin').onclick = () => authMode('login');

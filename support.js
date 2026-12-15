@@ -34,6 +34,15 @@ export function startSupport(client, user, admin, current) {
   const visible = () => current() && !el('support').hidden;
   el('supportTitle').textContent = admin ? 'Administration et messagerie' : 'Messagerie';
   el('membersButton').hidden = !admin;
+  const managePremium = el('managePremium');
+  managePremium.hidden = !admin;
+  managePremium.onclick = () => {
+    if (!admin || !current()) return;
+    el('inboxBell').click();
+    listMembers(true)
+      .then(() => { if (visible()) el('membersPanel').scrollIntoView({ block: 'start' }); })
+      .catch(problem);
+  };
   el('newRequest').hidden = admin;
   const adsToggle = el('adminAdsEnabled');
   const adsStatus = el('adminAdsStatus');
@@ -179,6 +188,7 @@ export function startSupport(client, user, admin, current) {
         } catch { problem(); }
         finally { premium.disabled = member.suspended; }
       });
+      premium.classList.add('premium-gift');
       premium.disabled = member.suspended;
       buttons.append(contact, suspend, premium);
       row.append(node('strong', member.email, 'account-email'),
