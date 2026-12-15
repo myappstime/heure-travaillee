@@ -759,6 +759,7 @@ test('la bannière dépend du consentement, du compte Premium et du réglage per
   for (const page of [visitor, member, adminPage]) {
     loads.set(page, 0);
     await page.context().route('https://unfoldedtrade.com/**', async route => {
+      assert.equal(route.request().url(), 'https://unfoldedtrade.com/bQXOV.sHdDGllZ0YYUW/cH/UeOm/9KuLZOUrlFk/PITDcq3/MXzLUD4nMMT_c/tiN/zVczz_NrTZgayeMlQF');
       loads.set(page, loads.get(page) + 1);
       assert.equal(route.request().headers().referer, undefined);
       return route.fulfill({ contentType: 'application/javascript', body:
