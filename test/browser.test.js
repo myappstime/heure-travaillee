@@ -448,6 +448,70 @@ test('la date, le mois en cours et la météo suivent les choix de l’utilisate
   assert.equal(await page.evaluate(() => localStorage.getItem('ht-weather-consent')), null);
 });
 
+test('l’anniversaire reste propre à chaque espace et les confettis jouent une fois', { timeout: 60000 }, async t => {
+  const { backend, device, url } = await start(t);
+  const iphone = await device('iPhone 13', { weatherPrompt: true });
+  await iphone.clock.setFixedTime(new Date('2026-12-15T12:00:00'));
+  await iphone.goto(url);
+  await iphone.locator('#authGuest').click();
+  await iphone.locator('#weatherLater').click();
+  await settings(iphone);
+  const greeting = iphone.locator('#birthdayGreeting');
+  const pieces = iphone.locator('#birthdayConfetti .birthday-confetto');
+  await iphone.locator('#birthdayDay').fill('15');
+  await iphone.locator('#birthdayMonth').selectOption('12');
+  await iphone.locator('#birthdaySave').click();
+  await iphone.locator('#birthdayStatus').getByText('Anniversaire enregistré.', { exact: true }).waitFor();
+  assert.equal(await pieces.count(), 0);
+  await iphone.locator('[data-tab=today]').click();
+  assert.ok(await greeting.isVisible());
+  assert.ok(await iphone.locator('#weatherToggle').isVisible());
+  await pieces.first().waitFor({ state: 'attached' });
+  await iphone.reload();
+  await greeting.waitFor();
+  assert.equal(await pieces.count(), 0);
+  await iphone.locator('#weatherLater').click();
+  await iphone.clock.setFixedTime(new Date('2027-12-15T12:00:00'));
+  await iphone.reload();
+  await iphone.locator('#weatherPermission').waitFor();
+  assert.equal(await pieces.count(), 0);
+  await iphone.locator('#weatherLater').click();
+  await pieces.first().waitFor({ state: 'attached' });
+  await iphone.clock.setFixedTime(new Date('2026-12-16T12:00:00'));
+  await iphone.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  assert.equal(await greeting.isVisible(), false);
+  assert.ok(await iphone.locator('#seasonTitle').isVisible());
+
+  await settings(iphone);
+  await iphone.locator('#signOut').click();
+  await login(iphone, alice);
+  await settings(iphone);
+  assert.equal(await iphone.locator('#birthdayDay').inputValue(), '');
+  await iphone.locator('#birthdayDay').fill('16');
+  await iphone.locator('#birthdayMonth').selectOption('12');
+  await iphone.locator('#birthdayAnimation').uncheck();
+  await iphone.locator('#birthdaySave').click();
+  await iphone.locator('#birthdayStatus').getByText('Anniversaire enregistré.', { exact: true }).waitFor();
+  await iphone.locator('[data-tab=today]').click();
+  assert.ok(await greeting.isVisible());
+  assert.equal(await pieces.count(), 0);
+  await settings(iphone);
+  await synchronized(iphone);
+  assert.deepEqual(backend.datasets.get(alice.id).payload.preferences.birthday, { day: 16, month: 12, animate: false });
+
+  const android = await device('Pixel 7');
+  await android.clock.setFixedTime(new Date('2026-12-16T12:00:00'));
+  await android.goto(url);
+  await login(android, alice);
+  assert.ok(await android.locator('#birthdayGreeting').isVisible());
+  assert.equal(await android.locator('#birthdayConfetti .birthday-confetto').count(), 0);
+  await settings(android);
+  assert.equal(await android.locator('#birthdayDay').inputValue(), '16');
+  await android.locator('#birthdayRemove').click();
+  await android.locator('#birthdayStatus').getByText('Date effacée.', { exact: true }).waitFor();
+  assert.equal(await android.locator('#birthdayGreeting').isVisible(), false);
+});
+
 test('seules les notes de la dernière mise à jour sont affichées, même hors ligne', { timeout: 60000 }, async t => {
   const { device, url } = await start(t);
   const page = await device('Pixel 7', { pwa: true });
@@ -459,12 +523,12 @@ test('seules les notes de la dernière mise à jour sont affichées, même hors 
   await settings(page);
   await page.locator('#releaseNotes > summary').click();
   const history = page.locator('#releaseHistory');
-  const recent = history.locator('details[open] > summary').filter({ hasText: 'Ville et arrondissement dans le bandeau météo' });
+  const recent = history.locator('details[open] > summary').filter({ hasText: 'Un bandeau pour votre anniversaire' });
   assert.equal(await recent.locator('.release-version').textContent(), 'Version 1');
-  assert.ok(await history.getByText(/Le bandeau météo indique la ville/).isVisible());
+  assert.ok(await history.getByText(/indiquez le jour et le mois/).isVisible());
   assert.equal(await history.locator('.release-entry').count(), 1);
-  assert.equal(await history.locator('.release-previous').textContent(), 'Version précédente : 1 · Navigation, météo et résumé des pauses');
-  assert.equal(await history.getByText(/Les flèches autour de la date/).count(), 0);
+  assert.equal(await history.locator('.release-previous').textContent(), 'Version précédente : 1 · Ville et arrondissement dans le bandeau météo');
+  assert.equal(await history.getByText(/Le bandeau météo indique la ville/).count(), 0);
   assert.equal(await history.getByText('Version 1.6', { exact: true }).count(), 0);
 });
 
