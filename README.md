@@ -1,4 +1,6 @@
-# Heure travaillée — version 1
+# TimePilot — version 1
+
+Anciennement Heure travaillée. Le renommage conserve l'adresse du site, les comptes et les données.
 
 Application web installable de suivi des heures, des interventions et de la paie. Le site GitHub Pages utilise la branche `main` à la racine du dépôt.
 

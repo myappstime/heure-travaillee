@@ -1,6 +1,6 @@
 {
-  "name": "Heure travaillée",
-  "short_name": "Heure travaillée",
+  "name": "TimePilot",
+  "short_name": "TimePilot",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#edf2f7",
