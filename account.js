@@ -93,6 +93,10 @@ function hideWork() {
   for (const id of ['legacyPanel', 'syncIssue', 'syncAlert', 'failedSave']) el(id).hidden = true;
   for (const id of ['syncChoices', 'backupList', 'syncStatus', 'legacyStatus']) el(id).replaceChildren();
   el('accountBackups').open = false;
+  el('premiumAccount').open = false;
+  el('premiumAccount').hidden = true;
+  el('premiumProgress').hidden = true;
+  el('premiumStatus').textContent = '';
   support?.clear();
   support = undefined;
   admin = false;
@@ -105,8 +109,38 @@ function accountControls(visitor) {
   el('inboxBell').hidden = visitor;
   el('syncNow').hidden = visitor;
   el('settingsGuest').hidden = visitor;
+  el('premiumAccount').hidden = visitor;
   el('signOut').textContent = visitor ? 'Retour à l’espace membre' : 'Se déconnecter';
 }
+
+async function refreshPremium() {
+  const account = active;
+  if (!account || !el('premiumAccount').open) return;
+  el('premiumProgress').hidden = true;
+  el('premiumStatus').textContent = 'Chargement de votre offre…';
+  try {
+    const { data, error } = await client.from('ht_premium').select('premium_until,confirmed_videos')
+      .eq('user_id', account.id).maybeSingle();
+    if (error) throw error;
+    if (account !== active) return;
+    if (data?.premium_until && Date.parse(data.premium_until) > Date.now()) {
+      const expiresAt = new Date(data.premium_until).toLocaleDateString('fr-FR');
+      el('premiumStatus').textContent = 'Premium actif jusqu’au ' + expiresAt + '.';
+      return;
+    }
+    const watched = data?.confirmed_videos ?? 0;
+    const remaining = 15 - watched;
+    el('premiumStatus').textContent = 'Offre gratuite';
+    el('premiumVideoCount').value = watched;
+    el('premiumVideosRemaining').textContent = remaining === 1
+      ? 'Il reste 1 vidéo à regarder.'
+      : 'Il reste ' + remaining + ' vidéos à regarder.';
+    el('premiumProgress').hidden = false;
+  } catch {
+    if (account === active) el('premiumStatus').textContent = 'Offre temporairement indisponible.';
+  }
+}
+el('premiumAccount').ontoggle = refreshPremium;
 
 async function setup(session) {
   if (guestMode || !session || identity !== session.user.id || active?.id === identity || entering === generation) return;
@@ -365,6 +399,7 @@ async function refreshVisible() {
     }
     account.sync.refresh();
     support?.badge();
+    refreshPremium();
   } catch {
     // The local work area remains available during a connection interruption.
   } finally {

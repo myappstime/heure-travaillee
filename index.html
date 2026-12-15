@@ -213,6 +213,16 @@ body.dark .auth-links button.alt{color:#52d49a}
 <button type="button" id="syncResolve">Appliquer les choix</button></div>
 <details id="accountBackups"><summary>Sauvegardes avant remplacement</summary><div id="backupList"></div></details>
 </div>
+<details id="premiumAccount" class="panel" hidden>
+  <summary>Mon offre</summary>
+  <p id="premiumStatus" role="status"></p>
+  <div id="premiumProgress" hidden>
+    <label for="premiumVideoCount">Vidéos confirmées</label>
+    <progress id="premiumVideoCount" max="15" value="0"></progress>
+    <p id="premiumVideosRemaining"></p>
+    <small>Un mois Premium est accordé après 15 vidéos confirmées. Les vidéos sont indisponibles pour le moment.</small>
+  </div>
+</details>
 <form id="birthdayForm" class="panel" aria-labelledby="birthdayTitle">
   <h2 id="birthdayTitle">Anniversaire</h2>
   <div class="grid">
@@ -240,6 +250,12 @@ body.dark .auth-links button.alt{color:#52d49a}
 <button type="button" class="alt" id="supportRefresh">Actualiser</button>
 <button type="button" class="alt" id="membersButton" hidden>Membres</button>
 <button type="button" class="alt" id="newRequest">Nouveau message ou demande</button>
+<div id="adminAdSettings" hidden>
+  <h3>Publicités</h3>
+  <label><input id="adminAdsEnabled" type="checkbox" style="width:auto" disabled> Autoriser la diffusion</label>
+  <p id="adminAdsStatus" role="status"></p>
+  <small>La diffusion nécessite un emplacement publicitaire configuré.</small>
+</div>
 <form id="requestForm" hidden>
 <h3 id="requestFormTitle">Nouvelle conversation</h3>
 <label id="requestCategoryLabel">Catégorie<select id="requestCategory"><option value="request">Demande</option><option value="bug">Bug</option><option value="suggestion">Suggestion</option><option value="message">Message privé</option></select></label>
