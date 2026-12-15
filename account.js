@@ -4,7 +4,6 @@ import { readCache } from './work-data.js';
 import { startSync } from './sync.js';
 import { startSupport } from './support.js';
 import { openGuest } from './guest.js';
-import { googleAds } from './google-ads.js';
 
 const el = id => document.getElementById(id);
 const work = window.htWork;
@@ -14,8 +13,6 @@ const guestKey = 'ht-visitor';
 const link = new URL(location.href);
 const returnedFromEmail = link.searchParams.has('code') || link.searchParams.has('error')
   || link.hash.includes('error_code=');
-let signupCallback = link.searchParams.has('code');
-const ads = googleAds();
 
 const client = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { flowType: 'pkce', storageKey: 'ht-auth-v1' },
@@ -276,13 +273,9 @@ el('authForm').onsubmit = async event => {
       throw result.error;
     }
     el('authPassword').value = '';
-    if (action === 'signup') {
-      ads.remember(result.data.user);
-      if (result.data.session) ads.complete(result.data.session.user);
-      else {
-        emailAction = email;
-        authMode('login', 'Si l’inscription peut être confirmée, un lien vous a été envoyé par e-mail.');
-      }
+    if (action === 'signup' && !result.data.session) {
+      emailAction = email;
+      authMode('login', 'Si l’inscription peut être confirmée, un lien vous a été envoyé par e-mail.');
     } else if (action === 'forgot') {
       authMode('login', 'Si cette adresse est associée à un compte, un lien vous a été envoyé.');
     } else if (action === 'recovery') {
@@ -326,12 +319,6 @@ client.auth.onAuthStateChange((event, session) => {
   // Supabase auth callbacks run under its session lock.
   setTimeout(() => {
     if (next !== identity || guestMode) return;
-    ads.start();
-    if (signupCallback && event === 'SIGNED_IN' && session && !sessionStorage.getItem(recoveryKey)
-        && !new URLSearchParams(location.search).has('code')) {
-      signupCallback = false;
-      ads.complete(session.user);
-    }
     if (!session) {
       if (!logoutInProgress) {
         const message = event === 'INITIAL_SESSION' && returnedFromEmail

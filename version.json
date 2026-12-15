@@ -3,6 +3,14 @@
   "history": [
     {
       "version": "1",
+      "title": "Application sans publicité",
+      "details": [
+        "Retrait de la balise Google Ads et de la mesure des inscriptions.",
+        "Aucune publicité Adsterra ni aucun rappel publicitaire dans les espaces membre et visiteur."
+      ]
+    },
+    {
+      "version": "1",
       "title": "Relevé mensuel et connexion",
       "details": [
         "Trois formats de relevé à envoyer par e-mail : heures supplémentaires et déductions, détail des journées et des pauses, heures travaillées puis supplémentaires.",
