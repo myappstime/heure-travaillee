@@ -3,6 +3,14 @@
   "history": [
     {
       "version": "1",
+      "title": "Un bandeau pour votre anniversaire",
+      "details": [
+        "Dans Réglages, indiquez le jour et le mois de votre anniversaire.",
+        "Le bandeau vous souhaite un joyeux anniversaire toute la journée. Les confettis jouent brièvement à la première ouverture sur l’appareil et peuvent être désactivés."
+      ]
+    },
+    {
+      "version": "1",
       "title": "Ville et arrondissement dans le bandeau météo",
       "details": [
         "Le bandeau météo indique la ville et, s’il est disponible, le numéro de l’arrondissement, par exemple Paris · 1er."

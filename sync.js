@@ -53,7 +53,7 @@ function conflictLabel(path) {
     case 'entries': return field ? 'Journée du ' + field : 'Journées';
     case 'settings': return window.htWork.settingLabel?.(field) || 'Réglage du contrat';
     case 'driving': return 'Conduite du mois ' + (field || '');
-    case 'preferences': return ({ season: 'Thème saisonnier', intensity: 'Animations', weather: 'Météo' })[field] || 'Préférences';
+    case 'preferences': return ({ season: 'Thème saisonnier', intensity: 'Animations', weather: 'Météo', birthday: 'Anniversaire' })[field] || 'Préférences';
     case 'running': return 'Pointage en cours';
     case 'convention': return 'Convention déclarée';
     case 'dark': return 'Mode clair ou sombre';
