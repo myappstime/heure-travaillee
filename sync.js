@@ -212,7 +212,9 @@ export function startSync(client, user, work, current) {
       if (!current()) return;
       if (record.conflict) {
         showConflict({ ...record.conflict, generation: record.generation });
-        throw Error('Conflit entre copies');
+        const error = Error('Conflit entre copies');
+        error.name = 'WorkDataConflict';
+        throw error;
       }
       view = next;
       lastFailure = undefined;

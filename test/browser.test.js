@@ -376,6 +376,40 @@ test('un visiteur saisit ses heures localement et choisit un thème manuel ou au
   assert.equal(await page.locator('#end').inputValue(), '16:00');
 });
 
+test('une journée refusée par le stockage reste téléchargeable et peut être réenregistrée', { timeout: 60000 }, async t => {
+  const { device, url } = await start(t);
+  const page = await device('iPhone 13');
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (record, key) {
+      if (window.htTestStorageFull && key === 'account:local-visitor') {
+        throw new DOMException('Stockage saturé', 'QuotaExceededError');
+      }
+      return put.call(this, record, key);
+    };
+  });
+  await page.goto(url);
+  await page.locator('#authGuest').click();
+  await page.locator('#day').fill('2026-12-03');
+  await page.locator('#start').fill('08:15');
+  await page.locator('#end').fill('17:30');
+  await page.evaluate(() => { window.htTestStorageFull = true; });
+  await page.locator('#save').click();
+  await page.locator('#daySaveStatus').getByText(/stockage local du navigateur est insuffisant/).waitFor();
+  assert.equal(await page.locator('#end').inputValue(), '17:30');
+  const download = page.waitForEvent('download');
+  await page.locator('#daySaveDownload').click();
+  const backup = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+  assert.equal(backup.entries['2026-12-03'].start, '08:15');
+  assert.equal(backup.entries['2026-12-03'].end, '17:30');
+  await page.evaluate(() => { window.htTestStorageFull = false; });
+  await page.locator('#save').click();
+  await page.locator('#daySaveIssue').waitFor({ state: 'hidden' });
+  await page.reload();
+  await page.locator('#day').fill('2026-12-03');
+  assert.equal(await page.locator('#end').inputValue(), '17:30');
+});
+
 test('seules les notes de la dernière mise à jour sont affichées, même hors ligne', { timeout: 60000 }, async t => {
   const { device, url } = await start(t);
   const page = await device('Pixel 7', { pwa: true });
