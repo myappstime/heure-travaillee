@@ -143,6 +143,7 @@ function authError(error) {
 function hideWork() {
   el('workApp').hidden = true;
   ads.reset();
+  work.setAdmin(false);
   work.setPremium(null);
   for (const item of document.querySelectorAll('.settings-item')) item.open = false;
   el('accountGate').hidden = false;
@@ -152,6 +153,9 @@ function hideWork() {
   for (const id of ['syncChoices', 'backupList', 'syncStatus', 'legacyStatus']) el(id).replaceChildren();
   for (const id of ['dataRecovery', 'accountBackups', 'birthdayAccount', 'premiumAccount']) el(id).open = false;
   el('managePremium').hidden = true;
+  el('adminQuickActions').hidden = true;
+  el('accountRole').textContent = 'Standard';
+  el('paypalOffers').hidden = false;
   el('premiumAccount').hidden = true;
   el('premiumProgress').hidden = true;
   el('premiumStatus').textContent = '';
@@ -164,6 +168,9 @@ function hideWork() {
 
 function accountControls(visitor) {
   el('accountTitle').textContent = visitor ? 'Mode visiteur' : 'Mon compte';
+  el('accountRole').textContent = visitor ? 'Visiteur' : admin ? 'Administrateur · Premium' : 'Standard';
+  el('adminQuickActions').hidden = visitor || !admin;
+  el('paypalOffers').hidden = !visitor && admin;
   el('inboxBell').hidden = visitor;
   el('settingsInbox').hidden = visitor;
   el('premiumShortcut').hidden = visitor;
@@ -179,6 +186,12 @@ async function refreshPremium() {
   const request = (account.premiumRequest || 0) + 1;
   account.premiumRequest = request;
   el('premiumProgress').hidden = true;
+  if (account.admin) {
+    el('accountRole').textContent = 'Administrateur · Premium';
+    el('premiumStatus').textContent = 'Accès Premium permanent (administration).';
+    el('paypalOffers').hidden = true;
+    return;
+  }
   el('premiumStatus').textContent = 'Chargement de votre offre…';
   try {
     const { data, error } = await client.from('ht_premium').select('premium_until,confirmed_videos')
@@ -189,11 +202,15 @@ async function refreshPremium() {
     if (data?.premium_until && Date.parse(data.premium_until) > Date.now()) {
       const expiresAt = new Date(data.premium_until).toLocaleDateString('fr-FR');
       el('premiumStatus').textContent = 'Premium actif jusqu’au ' + expiresAt + '.';
+      el('accountRole').textContent = 'Premium';
+      el('paypalOffers').hidden = true;
       return;
     }
     const watched = data?.confirmed_videos ?? 0;
     const remaining = 15 - watched;
     el('premiumStatus').textContent = 'Offre standard';
+    el('accountRole').textContent = 'Standard';
+    el('paypalOffers').hidden = false;
     el('premiumVideoCount').value = watched;
     el('premiumVideosRemaining').textContent = remaining === 1
       ? 'Il reste 1 vidéo à regarder.'
@@ -202,6 +219,8 @@ async function refreshPremium() {
   } catch {
     if (account === active && request === account.premiumRequest) {
       work.setPremium(null);
+      el('accountRole').textContent = 'Standard';
+      el('paypalOffers').hidden = false;
       el('premiumStatus').textContent = 'Offre temporairement indisponible.';
     }
   }
@@ -243,6 +262,7 @@ async function setup(session) {
     if (!current()) return;
     admin = !!role?.data;
     active.admin = admin;
+    work.setAdmin(admin);
     support = startSupport(client, user, admin, current);
     accountControls(false);
     el('accountEmail').textContent = user.email;
@@ -466,13 +486,15 @@ async function refreshVisible() {
       authMode('suspended', 'Contactez l’administrateur pour réactiver votre accès.');
       return;
     }
-    if (profile.data && !admin && account.user.email?.toLowerCase() === 'tm--13@msn.com') {
+    if (profile.data && (admin || account.user.email?.toLowerCase() === 'tm--13@msn.com')) {
       const role = await client.from('ht_admin').select('user_id').eq('user_id', account.id).maybeSingle();
       if (account !== active) return;
-      if (role.data) {
+      if (!role.error && !!role.data !== admin) {
         support?.clear();
-        admin = true;
-        account.admin = true;
+        admin = !!role.data;
+        account.admin = admin;
+        work.setAdmin(admin);
+        accountControls(false);
         ads.refresh();
         support = startSupport(client, account.user, admin, account.current);
       }

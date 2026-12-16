@@ -81,10 +81,13 @@ function fixture() {
       const owner = field('user_id');
       return result(owner === actor && premium.has(owner) ? [premium.get(owner)] : []);
     }
-    if (named === 'ht_offer_premium_month') {
+    if (named === 'ht_offer_premium_month' || named === 'ht_offer_premium_days') {
       if (actor !== admin.id) return respond({ code: '42501' }, 403);
-      const until = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-      premium.set(body.member_id, { premium_until: until, confirmed_videos: 0 });
+      const days=named==='ht_offer_premium_month'?30:body.duration_days;
+      if(!Number.isInteger(days)||days<1||days>30)return respond({code:'22023'},400);
+      const previous=premium.get(body.member_id);
+      const until = new Date(Math.max(Date.now(),Date.parse(previous?.premium_until)||0) + days * 24 * 60 * 60 * 1000).toISOString();
+      premium.set(body.member_id, { premium_until: until, confirmed_videos: previous?.confirmed_videos||0 });
       return respond(until);
     }
     if (named === 'ht_members') {
@@ -301,10 +304,20 @@ test('l’admin règle les annonces et offre un mois, le membre voit sa progress
   await toggle.uncheck();
   await administrator.getByText('Publicités masquées pour votre compte.', { exact: true }).waitFor();
   await settings(administrator);
-  await administrator.locator('#accountPanel').getByText('Offre Premium', { exact: true }).click();
-  await administrator.locator('#managePremium').click();
-  await administrator.locator('#memberList article').filter({ hasText: alice.email })
-    .getByRole('button', { name: 'Offrir 1 mois Premium' }).click();
+  assert.equal(await administrator.locator('#accountRole').textContent(),'Administrateur · Premium');
+  assert.ok(await administrator.locator('#settingsPremiumBadge').isVisible());
+  await administrator.locator('#adminMembersShortcut').click();
+  const memberRow=administrator.locator('#memberList article').filter({ hasText: alice.email });
+  await memberRow.locator('select').selectOption('1');
+  await memberRow.getByRole('button', { name: 'Offrir Premium' }).click();
+  await administrator.locator('#supportStatus').getByText(/Premium offert/).waitFor();
+  assert.ok(Date.parse(backend.premium.get(alice.id).premium_until)>Date.now());
+  const firstExpiry=Date.parse(backend.premium.get(alice.id).premium_until);
+  await memberRow.locator('select').selectOption('month');
+  const giftResponse=administrator.waitForResponse(r=>r.url().includes('/rpc/ht_offer_premium_month'));
+  await memberRow.getByRole('button', { name: 'Offrir Premium' }).click();
+  await giftResponse;
+  assert.ok(Date.parse(backend.premium.get(alice.id).premium_until)>firstExpiry);
   await administrator.locator('#supportStatus').getByText(/Premium offert/).waitFor();
 
   await member.reload();
@@ -496,7 +509,7 @@ test('la date, le mois en cours et la météo suivent les choix de l’utilisate
   await page.locator('[data-tab=history]').click();
   await page.locator('#month').fill('2026-12');
   await page.locator('[data-tab=pay]').click();
-  const payMonth = page.locator('#pay').getByLabel('Mois en cours', { exact: true });
+  const payMonth = page.locator('#pay').getByLabel('Mois sélectionné', { exact: true });
   assert.equal(await payMonth.inputValue(), '2027-01');
   await payMonth.fill('2026-11');
   await page.locator('[data-tab=history]').click();
@@ -608,11 +621,11 @@ test('seules les notes de la dernière mise à jour sont affichées, même hors 
   await settings(page);
   await page.locator('#releaseNotes > summary').click();
   const history = page.locator('#releaseHistory');
-  const recent = history.locator('details[open] > summary').filter({ hasText: 'TimePilot — version 1' });
+  const recent = history.locator('details[open] > summary').filter({ hasText: 'Tableau de bord, compte et résumé mensuel' });
   assert.equal(await recent.locator('.release-version').textContent(), 'Version 1');
-  assert.ok(await history.getByText(/Numéro de version fixé à 1/).isVisible());
+  assert.ok(await history.getByText(/Ouverture directe du tableau de bord/).isVisible());
   assert.equal(await history.locator('.release-entry').count(), 1);
-  assert.equal(await history.locator('.release-previous').textContent(), 'Mise à jour précédente · Nouvel accueil TimePilot');
+  assert.equal(await history.locator('.release-previous').textContent(), 'Mise à jour précédente · TimePilot — version 1');
   assert.equal(await history.getByText(/Le bandeau météo indique la ville/).count(), 0);
   assert.equal(await history.getByText('Version 1.6', { exact: true }).count(), 0);
 });
@@ -743,6 +756,7 @@ test('le samedi utilise son horaire contractuel sans modifier les données du di
   assert.equal(await iphone.locator('#backup').isVisible(), false);
   assert.equal(await iphone.locator('#restore').isVisible(), false);
   assert.equal(await iphone.locator('#accountBackups').isVisible(), false);
+  await iphone.locator('#contractDetails > summary').click();
   const saturday = iphone.getByLabel('Samedi (h)', { exact: true });
   assert.equal(await saturday.inputValue(), '0');
   await saturday.fill('4');
@@ -965,42 +979,39 @@ test('changement d’adresse : même session, données synchronisées et donnée
   assert.equal(backend.datasets.get(alice.id).payload.entries['2026-12-09'], undefined);
 });
 
-test('nouvel accueil mobile : menu Standard, fonctions conservées et accès Premium', { timeout: 60000 }, async t => {
+test('démarrage direct, compte et résumé mensuel calculé sur les heures saisies', { timeout: 60000 }, async t => {
   const { backend, device, url } = await start(t);
   const page = await device('iPhone 13', {homeStart:true});
+  await page.clock.setFixedTime(new Date('2026-12-16T12:00:00'));
   await page.goto(url);
+  await page.evaluate(()=>localStorage.setItem('ht-start-view','home'));
   await login(page, alice);
-  await page.locator('#home').waitFor();
-  const labels = () => page.locator('#home .home-row:visible > span').allTextContents();
-  assert.deepEqual(await labels(), ['Tableau de bord','Mes fichiers','Calendrier','Paramètres']);
-  assert.equal(await page.locator('#homePremiumBadge').isVisible(), false);
-  assert.deepEqual(await page.locator('nav button:visible').evaluateAll(nodes=>nodes.map(node=>node.dataset.tab)), ['home','files','history','settings']);
-  await page.locator('#homeDashboard').click();
   await page.locator('#today').waitFor();
-  assert.ok(await page.locator('#start').isVisible());
+  assert.equal(await page.locator('#home').isVisible(), false);
+  assert.equal(await page.locator('nav button[data-tab=home]').isVisible(), false);
+  await page.locator('#day').fill('2026-12-16');
+  await page.locator('#start').fill('08:00');
+  await page.locator('#end').fill('13:00');
+  await page.locator('#save').click();
   await page.locator('[data-tab=pay]').click();
-  assert.ok(await page.locator('#gross').isVisible());
-  await page.locator('[data-tab=home]').click();
-  await page.locator('#homeFiles').click();
+  assert.equal(await page.locator('#monthlyWorked').textContent(),'4 h 00');
+  assert.match(await page.locator('#gross').textContent(),/68,00/);
+  assert.match(await page.locator('#net').textContent(),/56,10/);
+  await page.locator('[data-tab=today]').click();
+  await page.locator('#end').fill('14:00');
+  await page.locator('[data-tab=pay]').click();
+  assert.equal(await page.locator('#monthlyWorked').textContent(),'5 h 00');
+  await settings(page);
+  assert.equal(await page.locator('#adminQuickActions').isVisible(),false);
+  assert.equal(await page.locator('#contractDetails').evaluate(e=>e.open),false);
+  await page.locator('#contractDetails > summary').click();
+  assert.equal(await page.locator('#fields .contract-group').count(),3);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth), true);
+  await page.locator('[data-tab=files]').click();
   await page.locator('#files').waitFor();
   await page.locator('#filesReport').click();
   await page.locator('#monthlyReport').waitFor();
   await page.locator('#closeMonthlyReport').click();
-  await page.locator('[data-tab=home]').click();
-  backend.premium.set(alice.id, { premium_until: new Date(Date.now()+86400000).toISOString(), confirmed_videos: 0 });
-  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
-  await page.locator('#homePremiumBadge').waitFor();
-  assert.deepEqual(await labels(), ['Tableau de bord','Mes fichiers','Calendrier','Statistiques détaillées','Exporter (PDF / Excel)','Personnalisation avancée','Historique complet','Outils exclusifs','Paramètres']);
-  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth), true);
-  await page.locator('#homeStats').click();
-  assert.equal(await page.locator('#settingsStats').evaluate(e=>e.open),true);
-  await page.locator('[data-tab=home]').click();
-  backend.premium.set(alice.id,{premium_until:new Date(Date.now()-1000).toISOString(),confirmed_videos:0});
-  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
-  await page.locator('#homePremiumBadge').waitFor({state:'hidden'});
-  assert.deepEqual(await labels(), ['Tableau de bord','Mes fichiers','Calendrier','Paramètres']);
-  await page.locator('#homeProfile').click();
-  await page.locator('#startView').selectOption('today');
   await page.reload();
   await page.locator('#today').waitFor();
 });

@@ -43,6 +43,7 @@ export function startSupport(client, user, admin, current) {
       .then(() => { if (visible()) el('membersPanel').scrollIntoView({ block: 'start' }); })
       .catch(problem);
   };
+  el('adminMembersShortcut').onclick = () => { if(admin && current()) managePremium.click(); };
   el('newRequest').hidden = admin;
   const adsToggle = el('adminAdsEnabled');
   const adsStatus = el('adminAdsStatus');
@@ -179,18 +180,33 @@ export function startSupport(client, user, admin, current) {
       });
       const contact = action('Écrire', () => openComposer(member));
       contact.disabled = member.suspended;
-      const premium = action('Offrir 1 mois Premium', async () => {
-        if (!confirm('Offrir un mois Premium à ' + member.email + ' ?')) return;
-        premium.disabled = true;
+      const giftControls = node('div', '', 'premium-gift-controls');
+      const giftLabel = node('label', 'Durée du cadeau');
+      const duration = document.createElement('select');
+      duration.setAttribute('aria-label', 'Durée Premium pour ' + member.email);
+      for (let days=1;days<=30;days++) {
+        const option=node('option',days+' jour'+(days===1?'':'s'));
+        option.value=String(days);duration.append(option);
+      }
+      const monthOption=node('option','1 mois');monthOption.value='month';duration.append(monthOption);
+      duration.value='month';
+      const premium = action('Offrir Premium', async () => {
+        if (!admin || !current() || member.suspended) return;
+        const chosen = duration.value;
+        const label = chosen==='month'?'1 mois':Number(chosen)+' jour'+(chosen==='1'?'':'s');
+        if (!confirm('Offrir '+label+' Premium à '+member.email+' ? La durée s’ajoute à son accès actuel.')) return;
+        premium.disabled = duration.disabled = true;
         try {
-          const expiresAt = checked(await client.rpc('ht_offer_premium_month', { member_id: member.user_id }));
-          say('Premium offert à ' + member.email + ' jusqu’au ' + date(expiresAt) + '.');
+          const expiresAt = checked(await client.rpc(chosen==='month'?'ht_offer_premium_month':'ht_offer_premium_days',
+            chosen==='month'?{member_id:member.user_id}:{member_id:member.user_id,duration_days:Number(chosen)}));
+          say('Premium offert à '+member.email+' jusqu’au '+date(expiresAt)+'.');
         } catch { problem(); }
-        finally { premium.disabled = member.suspended; }
+        finally { if(current()) premium.disabled = duration.disabled = member.suspended; }
       });
       premium.classList.add('premium-gift');
-      premium.disabled = member.suspended;
-      buttons.append(contact, suspend, premium);
+      premium.disabled = duration.disabled = member.suspended;
+      giftLabel.append(duration);giftControls.append(giftLabel,premium);
+      buttons.append(contact,suspend,giftControls);
       row.append(node('strong', member.email, 'account-email'),
         node('p', (member.suspended ? 'Suspendu' : 'Actif') + ' · Inscription le ' + date(member.created_at)),
         buttons);
@@ -379,3 +395,4 @@ export function startSupport(client, user, admin, current) {
   clear();
   return { badge, clear };
 }
+

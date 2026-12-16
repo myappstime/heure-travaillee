@@ -3,6 +3,15 @@
   "history": [
     {
       "version": "1",
+      "title": "Tableau de bord, compte et résumé mensuel",
+      "details": [
+        "Ouverture directe du tableau de bord.",
+        "Mon compte et Mon contrat simplifiés ; gestion des cadeaux Premium réservée à l’administration.",
+        "Résumé du mois fondé sur les heures saisies et le pointage en cours."
+      ]
+    },
+    {
+      "version": "1",
       "title": "TimePilot — version 1",
       "details": [
         "Numéro de version fixé à 1. Les améliorations continueront sans changement du numéro public.",
@@ -159,5 +168,5 @@
       ]
     }
   ],
-  "build": "timepilot-20261216-r02"
+  "build": "timepilot-20261216-r03"
 }
