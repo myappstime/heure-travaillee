@@ -1,4 +1,4 @@
-# TimePilot — version 1.2
+# TimePilot — version 1.3
 
 Application web installable de suivi des heures, des interventions et de la paie. Le site GitHub Pages utilise la branche `main` à la racine du dépôt.
 
@@ -24,3 +24,11 @@ Le client Supabase compilé est versionné dans `vendor/` afin que le site puiss
 3. Après validation, appliquez la migration SQL au projet de production, publiez la branche sur `main` et vérifiez le déploiement GitHub Pages à la même adresse.
 4. Pour une prochaine version, mettez à jour `VERSION` dans `work.js`, la valeur `version` dans `version.json` et le nom du cache dans `sw.js`. Ajoutez les notes de la publication en tête de `history` dans `version.json`, avec le numéro de version, un titre et le détail des améliorations. Conservez les entrées précédentes.
 
+
+## Adresse publique TimePilot
+
+Le site principal est [TimePilot](https://myappstime.github.io/timepilot/), publié sous le dossier `timepilot/` du dépôt public `myappstime/myappstime.github.io`. Le dépôt source et l'ancienne adresse restent disponibles comme accès de secours. Les deux chemins partagent la même origine, le même projet Supabase et les mêmes noms de stockage local et d'authentification.
+
+Pour conserver les liens d'e-mail déjà autorisés, les nouvelles demandes d'inscription et de récupération utilisent encore l'ancien callback Supabase. Si la demande provient du nouveau chemin, l'ancien callback transmet le code à TimePilot sur la même origine, sans l'échanger deux fois. Ne supprimez pas l'ancien site tant que l'URL de redirection Supabase n'a pas été migrée.
+
+Pour toute nouvelle publication, synchronisez les fichiers d'exécution de ce dépôt avec `timepilot/` du dépôt d'accueil (liste ASSETS de sw.js, plus sw.js et les mentions tierces). Ne modifiez pas les identifiants de stockage historique. Les utilisateurs de l'ancienne PWA iOS doivent synchroniser ou exporter une sauvegarde avant d'installer TimePilot depuis la nouvelle adresse.

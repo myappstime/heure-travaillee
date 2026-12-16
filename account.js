@@ -8,12 +8,59 @@ import { startAds } from './ads.js';
 
 const el = id => document.getElementById(id);
 const work = window.htWork;
-const redirectTo = new URL('./', location.href).href;
 const recoveryKey = 'ht-password-recovery';
 const guestKey = 'ht-visitor';
 const link = new URL(location.href);
 const returnedFromEmail = link.searchParams.has('code') || link.searchParams.has('error')
   || link.hash.includes('error_code=');
+const oldPath = '/heure-travaillee/', newPath = '/timepilot/';
+const legacyAddress = [oldPath, oldPath + 'index.html'].includes(link.pathname);
+const canonicalAddress = [newPath, newPath + 'index.html'].includes(link.pathname);
+const emailRouteKey = 'ht-timepilot-email-route';
+// The old Supabase callback remains authorized. Same-origin storage and PKCE
+// are retained; only a request originating on the new address is forwarded.
+const redirectTo = canonicalAddress ? new URL(oldPath, link.origin).href : new URL('./', link).href;
+function rememberEmailRoute() {
+  try {
+    if (canonicalAddress) localStorage.setItem(emailRouteKey, newPath);
+    else localStorage.removeItem(emailRouteKey);
+  } catch { /* The legacy callback remains usable. */ }
+}
+let returnToNewAddress = false;
+if (returnedFromEmail) {
+  try {
+    returnToNewAddress = legacyAddress && localStorage.getItem(emailRouteKey) === newPath;
+    if (canonicalAddress) localStorage.removeItem(emailRouteKey);
+  } catch { /* Keep processing the callback on this address. */ }
+}
+if (returnToNewAddress) {
+  const destination = new URL(newPath, link.origin);
+  destination.search = link.search;
+  destination.hash = link.hash;
+  location.replace(destination.href);
+  // Do not exchange the one-use PKCE code twice during navigation.
+  await new Promise(() => {});
+}
+
+for (const id of ['newAddressLogin', 'newAddressLink']) el(id).hidden = !legacyAddress;
+el('newAddressLink').onclick = async event => {
+  event.preventDefault();
+  const account = window.htAccount;
+  try {
+    if (work.hasDayDraft()) {
+      alert('Enregistrez d’abord la journée en cours avant de changer d’adresse.');
+      return;
+    }
+    await account?.flush();
+    if (account && !account.canExit()) {
+      alert('Une saisie doit encore être sauvegardée. Réessayez après synchronisation.');
+      return;
+    }
+    location.assign(new URL(newPath, link.origin).href);
+  } catch {
+    alert('La sauvegarde est indisponible. Restez sur cette adresse et réessayez.');
+  }
+};
 
 const client = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { flowType: 'pkce', storageKey: 'ht-auth-v1' },
@@ -322,8 +369,10 @@ el('authForm').onsubmit = async event => {
   try {
     let result;
     if (action === 'signup') {
+      rememberEmailRoute();
       result = await client.auth.signUp({ email, password, options: { emailRedirectTo: redirectTo } });
     } else if (action === 'forgot') {
+      rememberEmailRoute();
       result = await client.auth.resetPasswordForEmail(email, { redirectTo });
     } else if (action === 'recovery') {
       if (!sessionStorage.getItem(recoveryKey)) throw Error('Lien expiré');
@@ -359,6 +408,7 @@ el('authResend').onclick = async () => {
   const button = el('authResend');
   button.disabled = true;
   try {
+    rememberEmailRoute();
     const { error } = await client.auth.resend({
       type: 'signup', email: el('authEmail').value.trim() || emailAction, options: { emailRedirectTo: redirectTo }
     });

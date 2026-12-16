@@ -49,7 +49,7 @@ function fixture() {
     const single = request.headers().accept?.includes('vnd.pgrst.object');
     const result = values => respond(single ? values[0] ?? null : values);
     const named = url.pathname.split('/').at(-1);
-    calls.push({ named, method });
+    calls.push({ named, method, redirectTo: params.get('redirect_to') || body?.redirect_to });
     if (url.pathname.includes('/auth/v1/')) {
       if (named === 'token') {
         const profile = params.get('grant_type') === 'pkce' ? alice : userFor(body.email);
@@ -161,7 +161,7 @@ async function start(t) {
     '.svg': 'image/svg+xml', '.png': 'image/png' };
   const server = createServer(async (req, res) => {
     try {
-      const path = new URL(req.url, 'http://localhost').pathname.replace(/^\/timepilot\//, '');
+      const path = new URL(req.url, 'http://localhost').pathname.replace(/^\/(?:timepilot|heure-travaillee)\//, '');
       const file = path || 'index.html';
       const data = await readFile(new URL('../' + file, import.meta.url));
       res.writeHead(200, { 'content-type': mime[file.slice(file.lastIndexOf('.'))] || 'text/plain' });
@@ -240,7 +240,7 @@ test('migration 1.6, synchronisation et comptes séparés sur profils iPhone et 
   assert.equal(backend.datasets.get(alice.id).payload.entries[day].interventions[0].photos[0], picture);
   assert.equal(await iphone.evaluate(() => localStorage.getItem('horabtp')), JSON.stringify(legacy));
   assert.equal(await iphone.getByText('Historique des versions').count(), 0);
-  assert.ok(await iphone.getByText('Version installée : 1.2', { exact: true }).isVisible());
+  assert.ok(await iphone.getByText('Version installée : 1.3', { exact: true }).isVisible());
 
   await android.goto(url);
   await login(android, alice);
@@ -362,7 +362,10 @@ test('notifications privées, réponse administrateur, inscription et récupéra
   await other.locator('#authEmail').fill(alice.email);
   await other.locator('#authSubmit').click();
   await other.locator('#authNotice').getByText(/Si cette adresse est associée/).waitFor();
-  await other.goto(url + '?code=recovery-fixture');
+  const oldUrl = new URL('/heure-travaillee/', url).href;
+  assert.ok(backend.calls.some(call => call.named === 'recover' && call.redirectTo === oldUrl));
+  await other.goto(oldUrl + '?code=recovery-fixture');
+  await other.waitForURL(/\/timepilot\//);
   await other.locator('#authTitle').getByText('Nouveau mot de passe').waitFor();
   await other.locator('#authPassword').fill('Nouveau mot de passe !');
   await other.locator('#authSubmit').click();
@@ -604,11 +607,11 @@ test('seules les notes de la dernière mise à jour sont affichées, même hors 
   await settings(page);
   await page.locator('#releaseNotes > summary').click();
   const history = page.locator('#releaseHistory');
-  const recent = history.locator('details[open] > summary').filter({ hasText: 'Validation et améliorations de TimePilot' });
-  assert.equal(await recent.locator('.release-version').textContent(), 'Version 1.2');
-  assert.ok(await history.getByText(/Vérification des réglages/).isVisible());
+  const recent = history.locator('details[open] > summary').filter({ hasText: 'Nouvelle adresse TimePilot' });
+  assert.equal(await recent.locator('.release-version').textContent(), 'Version 1.3');
+  assert.ok(await history.getByText(/ancienne adresse reste disponible/).isVisible());
   assert.equal(await history.locator('.release-entry').count(), 1);
-  assert.equal(await history.locator('.release-previous').textContent(), 'Version précédente : 1.1 · TimePilot : nouveaux réglages Standard et Premium');
+  assert.equal(await history.locator('.release-previous').textContent(), 'Version précédente : 1.2 · Validation et améliorations de TimePilot');
   assert.equal(await history.getByText(/Le bandeau météo indique la ville/).count(), 0);
   assert.equal(await history.getByText('Version 1.6', { exact: true }).count(), 0);
 });
@@ -918,4 +921,45 @@ test('réglages Standard et Premium : cinq rubriques exclusives, révocation et 
   await page.locator('[data-tab=settings]').click();
   assert.deepEqual(await labels(), ['Compte','Notifications','Confidentialité','À propos']);
   assert.equal(await page.locator('#settingsPremiumBadge').isVisible(), false);
+});
+
+test('changement d’adresse : même session, données synchronisées et données visiteur', { timeout: 60000 }, async t => {
+  const { backend, device, url } = await start(t);
+  const oldUrl = new URL('/heure-travaillee/', url).href;
+  const member = await device('Pixel 7');
+  backend.premium.set(alice.id, { premium_until: new Date(Date.now()+86400000).toISOString(), confirmed_videos: 0 });
+  await member.goto(oldUrl);
+  await login(member, alice);
+  await member.locator('#day').fill('2026-12-10');
+  await member.locator('#start').fill('08:00');
+  await member.locator('#end').fill('17:00');
+  await member.locator('#save').click();
+  await settings(member);
+  await synchronized(member);
+  await member.locator('#newAddressLink').click();
+  await member.waitForURL(url);
+  await member.locator('#workApp').waitFor();
+  await member.locator('#day').fill('2026-12-10');
+  assert.equal(await member.locator('#end').inputValue(), '17:00');
+  await member.locator('[data-tab=settings]').click();
+  await member.locator('#settingsPremiumBadge').waitFor();
+  assert.equal(await member.locator('#newAddressLink').isVisible(), false);
+  assert.equal(backend.datasets.get(alice.id).payload.entries['2026-12-10'].end, '17:00');
+
+  const guest = await device('iPhone 13');
+  await guest.goto(oldUrl);
+  await guest.locator('#authGuest').click();
+  await guest.locator('#workApp').waitFor();
+  await guest.locator('#day').fill('2026-12-09');
+  await guest.locator('#start').fill('07:00');
+  await guest.locator('#end').fill('18:00');
+  await guest.locator('#save').click();
+  await settings(guest);
+  await guest.locator('#syncStatus').getByText(/Données enregistrées sur cet appareil/).waitFor();
+  await guest.locator('#newAddressLink').click();
+  await guest.waitForURL(url);
+  await guest.locator('#workApp').waitFor();
+  await guest.locator('#day').fill('2026-12-09');
+  assert.equal(await guest.locator('#end').inputValue(), '18:00');
+  assert.equal(backend.datasets.get(alice.id).payload.entries['2026-12-09'], undefined);
 });
