@@ -5,7 +5,7 @@ export function startAds(client, viewer) {
   const prompt = document.getElementById('advertisingPrompt');
   const slot = document.getElementById('advertisingSlot');
   const preferences = document.getElementById('adPrivacyChoice');
-  const summary = document.getElementById('pay');
+  const summary = document.getElementById('workApp');
   let choice = '', frame, permitted = false, previous, revision = 0;
   try { choice = localStorage.getItem(choiceKey) || ''; } catch { /* Keep the choice in memory. */ }
 
