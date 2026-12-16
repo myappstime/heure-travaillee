@@ -1,5 +1,5 @@
 {
-  "name": "heure-travaillee",
+  "name": "timepilot",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -17,3 +17,4 @@
     "supabase": "2.122.1"
   }
 }
+

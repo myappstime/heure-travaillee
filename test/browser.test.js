@@ -161,7 +161,7 @@ async function start(t) {
     '.svg': 'image/svg+xml', '.png': 'image/png' };
   const server = createServer(async (req, res) => {
     try {
-      const path = new URL(req.url, 'http://localhost').pathname.replace(/^\/heure-travaillee\//, '');
+      const path = new URL(req.url, 'http://localhost').pathname.replace(/^\/timepilot\//, '');
       const file = path || 'index.html';
       const data = await readFile(new URL('../' + file, import.meta.url));
       res.writeHead(200, { 'content-type': mime[file.slice(file.lastIndexOf('.'))] || 'text/plain' });
@@ -176,7 +176,7 @@ async function start(t) {
   const safari = process.env.HT_WEBKIT ? await webkit.launch() : browser;
   if (safari !== browser) t.after(() => safari.close());
   const backend = fixture();
-  const url = 'http://127.0.0.1:' + server.address().port + '/heure-travaillee/';
+  const url = 'http://127.0.0.1:' + server.address().port + '/timepilot/';
   const errors = [];
   async function device(profile, { pwa = false, weatherPrompt = false } = {}) {
     const engine = profile.startsWith('iPhone') ? safari : browser;
@@ -208,6 +208,10 @@ async function login(page, user) {
 
 async function settings(page) {
   await page.locator('[data-tab=settings]').click();
+  for (const id of ['settingsAccount','settingsPrivacy','settingsAbout']) {
+    const group = page.locator('#'+id);
+    if (!await group.evaluate(node => node.open)) await group.locator(':scope > summary').click();
+  }
 }
 
 async function synchronized(page) {
@@ -236,7 +240,7 @@ test('migration 1.6, synchronisation et comptes séparés sur profils iPhone et 
   assert.equal(backend.datasets.get(alice.id).payload.entries[day].interventions[0].photos[0], picture);
   assert.equal(await iphone.evaluate(() => localStorage.getItem('horabtp')), JSON.stringify(legacy));
   assert.equal(await iphone.getByText('Historique des versions').count(), 0);
-  assert.ok(await iphone.getByText('Version installée : 1', { exact: true }).isVisible());
+  assert.ok(await iphone.getByText('Version installée : 1.1', { exact: true }).isVisible());
 
   await android.goto(url);
   await login(android, alice);
@@ -278,12 +282,18 @@ test('l’admin règle les annonces et offre un mois, le membre voit sa progress
   await member.locator('#accountPanel').getByText('Offre Premium', { exact: true }).click();
   assert.equal(await member.locator('#managePremium').isVisible(), false);
   await member.getByText('Il reste 15 vidéos à regarder.', { exact: true }).waitFor();
-  await member.locator('#inboxBell').click();
+  if (await member.locator('#settings').isVisible()) {
+    if (!await member.locator('#settingsNotifications').evaluate(node => node.open)) await member.locator('#settingsNotifications > summary').click();
+    await member.locator('#settingsInbox').click();
+  } else await member.locator('#inboxBell').click();
   assert.equal(await member.locator('#adminAdSettings').isVisible(), false);
 
   await administrator.goto(url);
   await login(administrator, admin);
-  await administrator.locator('#inboxBell').click();
+  if (await administrator.locator('#settings').isVisible()) {
+    if (!await administrator.locator('#settingsNotifications').evaluate(node => node.open)) await administrator.locator('#settingsNotifications > summary').click();
+    await administrator.locator('#settingsInbox').click();
+  } else await administrator.locator('#inboxBell').click();
   const toggle = administrator.locator('#adminAdsEnabled');
   await toggle.check();
   await administrator.getByText('Publicités affichées pour votre compte.', { exact: true }).waitFor();
@@ -309,7 +319,10 @@ test('notifications privées, réponse administrateur, inscription et récupéra
   const desk = await device('Desktop Chrome');
   await member.goto(url);
   await login(member, alice);
-  await member.locator('#inboxBell').click();
+  if (await member.locator('#settings').isVisible()) {
+    if (!await member.locator('#settingsNotifications').evaluate(node => node.open)) await member.locator('#settingsNotifications > summary').click();
+    await member.locator('#settingsInbox').click();
+  } else await member.locator('#inboxBell').click();
   await member.locator('#newRequest').click();
   await member.locator('#requestCategory').selectOption('bug');
   await member.locator('#requestSubject').fill('Calendrier');
@@ -320,7 +333,10 @@ test('notifications privées, réponse administrateur, inscription et récupéra
   await desk.goto(url);
   await login(desk, admin);
   await desk.locator('#inboxBadge').getByText('1').waitFor();
-  await desk.locator('#inboxBell').click();
+  if (await desk.locator('#settings').isVisible()) {
+    if (!await desk.locator('#settingsNotifications').evaluate(node => node.open)) await desk.locator('#settingsNotifications > summary').click();
+    await desk.locator('#settingsInbox').click();
+  } else await desk.locator('#inboxBell').click();
   await desk.locator('#notificationList button').first().click();
   await desk.locator('#replyBody').fill('Merci pour le signalement.');
   await desk.locator('#replyForm button').click();
@@ -588,11 +604,11 @@ test('seules les notes de la dernière mise à jour sont affichées, même hors 
   await settings(page);
   await page.locator('#releaseNotes > summary').click();
   const history = page.locator('#releaseHistory');
-  const recent = history.locator('details[open] > summary').filter({ hasText: 'Un bandeau pour votre anniversaire' });
-  assert.equal(await recent.locator('.release-version').textContent(), 'Version 1');
-  assert.ok(await history.getByText(/indiquez le jour et le mois/).isVisible());
+  const recent = history.locator('details[open] > summary').filter({ hasText: 'TimePilot : nouveaux réglages Standard et Premium' });
+  assert.equal(await recent.locator('.release-version').textContent(), 'Version 1.1');
+  assert.ok(await history.getByText(/Les réglages sont regroupés/).isVisible());
   assert.equal(await history.locator('.release-entry').count(), 1);
-  assert.equal(await history.locator('.release-previous').textContent(), 'Version précédente : 1 · Ville et arrondissement dans le bandeau météo');
+  assert.equal(await history.locator('.release-previous').textContent(), 'Version précédente : 1 · Un bandeau pour votre anniversaire');
   assert.equal(await history.getByText(/Le bandeau météo indique la ville/).count(), 0);
   assert.equal(await history.getByText('Version 1.6', { exact: true }).count(), 0);
 });
@@ -791,7 +807,10 @@ test('la bannière dépend du consentement, du compte Premium et du réglage per
   await banner(member).waitFor();
 
   const toggle = adminPage.locator('#adminAdsEnabled');
-  await adminPage.locator('#inboxBell').click();
+  if (await adminPage.locator('#settings').isVisible()) {
+    if (!await adminPage.locator('#settingsNotifications').evaluate(node => node.open)) await adminPage.locator('#settingsNotifications > summary').click();
+    await adminPage.locator('#settingsInbox').click();
+  } else await adminPage.locator('#inboxBell').click();
   await toggle.check();
   await adminPage.getByText('Publicités affichées pour votre compte.').waitFor();
   const paid = { premium_until: new Date(Date.now() + 86400000).toISOString(), confirmed_videos: 0 };
@@ -799,7 +818,10 @@ test('la bannière dépend du consentement, du compte Premium et du réglage per
   await adminPage.locator('[data-tab=pay]').click();
   await adminPage.locator('#adAccept').click();
   await banner(adminPage).waitFor();
-  await adminPage.locator('#inboxBell').click();
+  if (await adminPage.locator('#settings').isVisible()) {
+    if (!await adminPage.locator('#settingsNotifications').evaluate(node => node.open)) await adminPage.locator('#settingsNotifications > summary').click();
+    await adminPage.locator('#settingsInbox').click();
+  } else await adminPage.locator('#inboxBell').click();
   await toggle.uncheck();
   await adminPage.getByText('Publicités masquées pour votre compte.').waitFor();
   const personalSettings = adminPage.waitForResponse(response => response.url().includes('/rest/v1/ht_ad_settings'));
@@ -819,4 +841,43 @@ test('la bannière dépend du consentement, du compte Premium et du réglage per
   await visitor.locator('[data-tab=pay]').click();
   assert.equal(await visitor.locator('#advertisingSlot iframe').count(), 0);
   assert.equal(loads.get(visitor), 1);
+});
+
+
+test('réglages Standard et Premium : cinq rubriques exclusives, révocation et changement de compte', { timeout: 60000 }, async t => {
+  const { backend, device, url } = await start(t);
+  const page = await device('iPhone 13');
+  await page.goto(url);
+  await login(page, alice);
+  await page.locator('[data-tab=settings]').click();
+  const labels = () => page.locator('.settings-item:visible > summary > span').allTextContents();
+  assert.deepEqual(await labels(), ['Compte','Notifications','Confidentialité','À propos']);
+  assert.equal(await page.locator('#settingsPremiumBadge').isVisible(), false);
+  await page.locator('[data-tab=history]').click();
+  assert.equal(await page.locator('#csv').isVisible(), false);
+  backend.premium.set(alice.id, { premium_until: new Date(Date.now()+86400000).toISOString(), confirmed_videos: 0 });
+  await page.locator('[data-tab=settings]').click();
+  await page.locator('#settingsPremiumBadge').waitFor();
+  assert.deepEqual(await labels(), ['Compte','Notifications','Confidentialité','Statistiques détaillées','Export (PDF / Excel)','Personnalisation avancée','Historique complet','Outils exclusifs','À propos']);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.locator('#settingsStats > summary').click();
+  await page.locator('#premiumStatsOutput').getByText('Temps travaillé').waitFor();
+  await page.locator('#settingsCustomize > summary').click();
+  await page.locator('#premiumAccent').selectOption('blue');
+  assert.equal(await page.locator('#settings').getAttribute('data-accent'), 'blue');
+  await page.locator('#settingsTools > summary').click();
+  await page.locator('#premiumHours').fill('1');
+  await page.locator('#premiumMinutes').fill('30');
+  await page.locator('#premiumRate').fill('20');
+  assert.match(await page.locator('#premiumToolsOutput').textContent(), /1,5 h décimales.*30,00/);
+  backend.premium.set(alice.id, { premium_until: new Date(Date.now()-1000).toISOString(), confirmed_videos: 0 });
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.locator('#settingsPremiumBadge').waitFor({state:'hidden'});
+  assert.deepEqual(await labels(), ['Compte','Notifications','Confidentialité','À propos']);
+  assert.equal(await page.locator('#settings').getAttribute('data-accent'), 'violet');
+  await page.locator('#settingsAccount > summary').click();
+  await page.locator('#signOut').click();
+  await login(page, bob);
+  await page.locator('[data-tab=settings]').click();
+  assert.deepEqual(await labels(), ['Compte','Notifications','Confidentialité','À propos']);
 });

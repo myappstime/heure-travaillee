@@ -38,6 +38,7 @@ export function startAds(client, viewer) {
     if (choice !== 'no') refresh();
     else if (wasPermitted) {
       document.querySelector('[data-tab="settings"]')?.click();
+      document.getElementById('settingsAccount').open = true;
       const offer = document.getElementById('paypalOffers');
       const details = offer?.closest('details');
       if (details) { details.hidden = false; details.open = true; }
@@ -104,3 +105,4 @@ export function startAds(client, viewer) {
   setInterval(refresh, 15000);
   return { refresh, reset };
 }
+

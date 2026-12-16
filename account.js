@@ -96,6 +96,8 @@ function authError(error) {
 function hideWork() {
   el('workApp').hidden = true;
   ads.reset();
+  work.setPremium(null);
+  for (const item of document.querySelectorAll('.settings-item')) item.open = false;
   el('accountGate').hidden = false;
   work.clear();
   el('accountEmail').textContent = '';
@@ -116,6 +118,7 @@ function hideWork() {
 function accountControls(visitor) {
   el('accountTitle').textContent = visitor ? 'Mode visiteur' : 'Mon compte';
   el('inboxBell').hidden = visitor;
+  el('settingsInbox').hidden = visitor;
   el('premiumShortcut').hidden = visitor;
   el('syncNow').hidden = visitor;
   el('accountBackups').hidden = visitor;
@@ -125,14 +128,17 @@ function accountControls(visitor) {
 
 async function refreshPremium() {
   const account = active;
-  if (!account || !el('premiumAccount').open) return;
+  if (!account || !account.current()) return;
+  const request = (account.premiumRequest || 0) + 1;
+  account.premiumRequest = request;
   el('premiumProgress').hidden = true;
   el('premiumStatus').textContent = 'Chargement de votre offre…';
   try {
     const { data, error } = await client.from('ht_premium').select('premium_until,confirmed_videos')
       .eq('user_id', account.id).maybeSingle();
     if (error) throw error;
-    if (account !== active) return;
+    if (account !== active || !account.current() || request !== account.premiumRequest) return;
+    work.setPremium(data?.premium_until);
     if (data?.premium_until && Date.parse(data.premium_until) > Date.now()) {
       const expiresAt = new Date(data.premium_until).toLocaleDateString('fr-FR');
       el('premiumStatus').textContent = 'Premium actif jusqu’au ' + expiresAt + '.';
@@ -147,12 +153,17 @@ async function refreshPremium() {
       : 'Il reste ' + remaining + ' vidéos à regarder.';
     el('premiumProgress').hidden = false;
   } catch {
-    if (account === active) el('premiumStatus').textContent = 'Offre temporairement indisponible.';
+    if (account === active && request === account.premiumRequest) {
+      work.setPremium(null);
+      el('premiumStatus').textContent = 'Offre temporairement indisponible.';
+    }
   }
 }
-el('premiumAccount').ontoggle = refreshPremium;
+el('premiumAccount').ontoggle = () => { if (el('premiumAccount').open) refreshPremium(); };
+document.addEventListener('ht-tab-change', () => { if (!el('settings').hidden) refreshPremium(); });
 el('premiumShortcut').onclick = () => {
   document.querySelector('nav [data-tab="settings"]').click();
+  el('settingsAccount').open = true;
   const premium = el('premiumAccount');
   premium.open = true;
   premium.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -191,6 +202,7 @@ async function setup(session) {
     el('workApp').hidden = false;
     el('accountGate').hidden = true;
     work.tab('today');
+    refreshPremium();
     work.startWeather();
     work.startBirthday('member:' + user.id);
     sync.refresh();
@@ -297,7 +309,7 @@ el('authForgot').onclick = () => {
     ? 'Pour recevoir et ouvrir le lien dans le même navigateur, demandez-le depuis le site ouvert dans Safari ou Chrome.'
     : 'Ouvrez le lien reçu dans ce même navigateur.');
 };
-el('syncAlert').onclick = () => work.tab('settings');
+el('syncAlert').onclick = () => { work.tab('settings'); el('settingsAccount').open = true; };
 
 el('authForm').onsubmit = async event => {
   event.preventDefault();
@@ -428,3 +440,4 @@ window.addEventListener('online', refreshVisible);
 window.addEventListener('focus', refreshVisible);
 document.addEventListener('visibilitychange', refreshVisible);
 setInterval(refreshVisible, 15000);
+

@@ -51,7 +51,7 @@ export async function openGuest(work, current) {
 
   if (!current()) return;
   work.replace(base, { force: true });
-  el('failedSave').onclick = () => failed && work.download(failed, 'heure-travaillee-visiteur.json');
+  el('failedSave').onclick = () => failed && work.download(failed, 'timepilot-visiteur.json');
   el('accountBackups').ontoggle = async () => {
     if (!el('accountBackups').open || !current()) return;
     const list = el('backupList');
@@ -74,3 +74,4 @@ export async function openGuest(work, current) {
   };
   return { save, restore, flush: () => write, canExit: () => !failed };
 }
+

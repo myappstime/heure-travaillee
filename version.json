@@ -1,6 +1,15 @@
 {
-  "version": "1",
+  "version": "1.1",
   "history": [
+    {
+      "version": "1.1",
+      "title": "TimePilot : nouveaux réglages Standard et Premium",
+      "details": [
+        "L’application devient TimePilot. Les comptes et les données de travail existants sont conservés.",
+        "Les réglages sont regroupés par compte, notifications, confidentialité et informations sur l’application.",
+        "Les membres Premium disposent de statistiques, exports CSV et PDF, personnalisation, historique complet et convertisseur exclusifs."
+      ]
+    },
     {
       "version": "1",
       "title": "Un bandeau pour votre anniversaire",
