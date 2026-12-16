@@ -34,6 +34,13 @@ export function startAds(client, viewer) {
     try { localStorage.setItem(choiceKey, choice); } catch { /* Keep the choice in memory. */ }
     show();
     if (choice !== 'no') refresh();
+    else if (permitted) {
+      document.querySelector('[data-tab="settings"]')?.click();
+      const offer = document.getElementById('paypalOffers');
+      const details = offer?.closest('details');
+      if (details) { details.hidden = false; details.open = true; }
+      offer?.scrollIntoView({ block: 'center' });
+    }
   }
 
   function reset() {
