@@ -276,8 +276,8 @@ test('migration 1.6, synchronisation et comptes séparés sur profils iPhone et 
   }
 });
 
-test('l’admin règle les annonces et offre un mois, le membre voit sa progression', { timeout: 60000 }, async t => {
-  const { device, url } = await start(t);
+test('l’admin règle les annonces et offre un jour ou un mois, le membre voit sa progression', { timeout: 60000 }, async t => {
+  const { backend, device, url } = await start(t);
   const administrator = await device('Desktop Chrome');
   const member = await device('iPhone 13');
   await member.goto(url);
@@ -885,14 +885,14 @@ test('réglages Standard et Premium : cinq rubriques exclusives, révocation et 
   await login(page, alice);
   await page.locator('[data-tab=settings]').click();
   const labels = () => page.locator('.settings-item:visible > summary > span').allTextContents();
-  assert.deepEqual(await labels(), ['Compte','Notifications','Confidentialité','À propos']);
+  assert.deepEqual(await labels(), ['Mon compte','Notifications','Confidentialité','À propos']);
   assert.equal(await page.locator('#settingsPremiumBadge').isVisible(), false);
   await page.locator('[data-tab=history]').click();
   assert.equal(await page.locator('#csv').isVisible(), false);
   backend.premium.set(alice.id, { premium_until: new Date(Date.now()+86400000).toISOString(), confirmed_videos: 0 });
   await page.locator('[data-tab=settings]').click();
   await page.locator('#settingsPremiumBadge').waitFor();
-  assert.deepEqual(await labels(), ['Compte','Notifications','Confidentialité','Statistiques détaillées','Export (PDF / Excel)','Personnalisation avancée','Historique complet','Outils exclusifs','À propos']);
+  assert.deepEqual(await labels(), ['Mon compte','Notifications','Confidentialité','Statistiques détaillées','Export (PDF / Excel)','Personnalisation avancée','Historique complet','Outils exclusifs','À propos']);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.locator('#settingsStats > summary').click();
   await page.locator('#premiumStatsOutput').getByText('Temps travaillé').waitFor();
@@ -922,19 +922,19 @@ test('réglages Standard et Premium : cinq rubriques exclusives, révocation et 
   backend.premium.set(alice.id, { premium_until: new Date(Date.now()-1000).toISOString(), confirmed_videos: 0 });
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await page.locator('#settingsPremiumBadge').waitFor({state:'hidden'});
-  assert.deepEqual(await labels(), ['Compte','Notifications','Confidentialité','À propos']);
+  assert.deepEqual(await labels(), ['Mon compte','Notifications','Confidentialité','À propos']);
   assert.equal(await page.locator('#settings').getAttribute('data-accent'), 'violet');
   await page.locator('#settingsAccount > summary').click();
   await page.locator('#signOut').click();
   await login(page, bob);
   await page.locator('[data-tab=settings]').click();
-  assert.deepEqual(await labels(), ['Compte','Notifications','Confidentialité','À propos']);
+  assert.deepEqual(await labels(), ['Mon compte','Notifications','Confidentialité','À propos']);
   await page.locator('#settingsAccount > summary').click();
   await page.locator('#signOut').click();
   await page.locator('#authGuest').click();
   await page.locator('#workApp').waitFor();
   await page.locator('[data-tab=settings]').click();
-  assert.deepEqual(await labels(), ['Compte','Notifications','Confidentialité','À propos']);
+  assert.deepEqual(await labels(), ['Mon compte','Notifications','Confidentialité','À propos']);
   assert.equal(await page.locator('#settingsPremiumBadge').isVisible(), false);
 });
 
