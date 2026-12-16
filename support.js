@@ -45,32 +45,6 @@ export function startSupport(client, user, admin, current) {
   };
   el('adminMembersShortcut').onclick = () => { if(admin && current()) managePremium.click(); };
   el('newRequest').hidden = admin;
-  const adsToggle = el('adminAdsEnabled');
-  const adsStatus = el('adminAdsStatus');
-  let adsBusy = false;
-
-  async function loadAdSettings(enabled) {
-    if (!admin || !current() || adsBusy) return;
-    adsBusy = true;
-    adsToggle.disabled = true;
-    let loaded = false;
-    try {
-      let query = client.from('ht_ad_settings');
-      if (typeof enabled === 'boolean') query = query.update({ ads_enabled: enabled });
-      const settings = checked(await query.select('ads_enabled').eq('singleton', true).single());
-      if (!current()) return;
-      adsToggle.checked = settings.ads_enabled;
-      adsStatus.textContent = settings.ads_enabled ? 'Publicités affichées pour votre compte.' : 'Publicités masquées pour votre compte.';
-      loaded = true;
-    } catch {
-      if (current()) adsStatus.textContent = 'Réglage indisponible. Actualisez le panneau pour réessayer.';
-    } finally {
-      adsBusy = false;
-      if (current()) adsToggle.disabled = !loaded;
-    }
-  }
-  adsToggle.onchange = () => loadAdSettings(adsToggle.checked);
-
   function setBadge(count) {
     el('inboxBadge').hidden = !count;
     el('inboxBadge').textContent = count > 99 ? '99+' : String(count || '');
@@ -346,12 +320,11 @@ export function startSupport(client, user, admin, current) {
     window.htWork.tab('support');
     badge();
     listThreads(true).catch(problem);
-    loadAdSettings();
   };
   el('supportRefresh').onclick = async () => {
     say('');
     try {
-      await Promise.all([badge(), listThreads(true), loadAdSettings()]);
+      await Promise.all([badge(), listThreads(true)]);
       if (threadId) await openThread(threadId);
     } catch { problem(); }
   };
@@ -387,10 +360,6 @@ export function startSupport(client, user, admin, current) {
     for (const name of ['requestForm', 'replyForm']) el(name).reset();
     for (const name of ['requestForm', 'threadPanel', 'membersPanel', 'supportNotifications']) el(name).hidden = true;
     for (const name of ['threadTitle', 'threadInfo', 'supportStatus']) el(name).textContent = '';
-    el('adminAdSettings').hidden = !admin;
-    adsToggle.disabled = true;
-    adsToggle.checked = false;
-    adsStatus.textContent = '';
   }
   clear();
   return { badge, clear };
