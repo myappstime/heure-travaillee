@@ -1,8 +1,17 @@
 {
-  "version": "1.4",
+  "version": "1",
   "history": [
     {
-      "version": "1.4",
+      "version": "1",
+      "title": "TimePilot — version 1",
+      "details": [
+        "Numéro de version fixé à 1. Les améliorations continueront sans changement du numéro public.",
+        "Le nouvel accueil et les fonctionnalités actuelles sont conservés.",
+        "Les comptes, les données et le stockage restent inchangés."
+      ]
+    },
+    {
+      "version": "1",
       "title": "Nouvel accueil TimePilot",
       "details": [
         "L’accueil reprend les accès Standard et Premium, sans remplacer le tableau de bord actuel.",
@@ -11,7 +20,7 @@
       ]
     },
     {
-      "version": "1.3",
+      "version": "1",
       "title": "Nouvelle adresse TimePilot",
       "details": [
         "TimePilot est accessible à la nouvelle adresse /timepilot/ ; l’ancienne adresse reste disponible pour la transition.",
@@ -20,7 +29,7 @@
       ]
     },
     {
-      "version": "1.2",
+      "version": "1",
       "title": "Validation et améliorations de TimePilot",
       "details": [
         "Vérification des réglages Standard et Premium, des statistiques, de l’historique, des exports et de la personnalisation.",
@@ -29,7 +38,7 @@
       ]
     },
     {
-      "version": "1.1",
+      "version": "1",
       "title": "TimePilot : nouveaux réglages Standard et Premium",
       "details": [
         "L’application devient TimePilot. Les comptes et les données de travail existants sont conservés.",
@@ -99,7 +108,7 @@
       ]
     },
     {
-      "version": "1.6",
+      "version": "1",
       "details": [
         "Calendrier placé en priorité.",
         "Déplacement des trois indicateurs horaires sous le calendrier.",
@@ -108,7 +117,7 @@
       ]
     },
     {
-      "version": "1.5",
+      "version": "1",
       "details": [
         "Visionneuse photos plein écran, zoom, téléchargement et partage.",
         "Fermeture automatique des interventions précédentes.",
@@ -118,7 +127,7 @@
       ]
     },
     {
-      "version": "1.4",
+      "version": "1",
       "details": [
         "Design Premium minimaliste SAV.",
         "Numérotation verte, adresse et nombre de photos visibles.",
@@ -126,28 +135,29 @@
       ]
     },
     {
-      "version": "1.3",
+      "version": "1",
       "details": [
         "Fiches dépliables, nom automatique et confirmation avant suppression."
       ]
     },
     {
-      "version": "1.2",
+      "version": "1",
       "details": [
         "Samedi travaillé, compensation des heures dues et notification de mise à jour."
       ]
     },
     {
-      "version": "1.1",
+      "version": "1",
       "details": [
         "Icônes Premium, navigation et modes clair/sombre."
       ]
     },
     {
-      "version": "1.0",
+      "version": "1",
       "details": [
         "Version de référence."
       ]
     }
-  ]
+  ],
+  "build": "timepilot-20261216-r02"
 }

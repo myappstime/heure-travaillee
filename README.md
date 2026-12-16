@@ -1,4 +1,4 @@
-# TimePilot — version 1.4
+# TimePilot — version 1
 
 Application web installable de suivi des heures, des interventions et de la paie. Le site GitHub Pages utilise la branche `main` à la racine du dépôt.
 
@@ -32,3 +32,7 @@ Le site principal est [TimePilot](https://myappstime.github.io/timepilot/), publ
 Pour conserver les liens d'e-mail déjà autorisés, les nouvelles demandes d'inscription et de récupération utilisent encore l'ancien callback Supabase. Si la demande provient du nouveau chemin, l'ancien callback transmet le code à TimePilot sur la même origine, sans l'échanger deux fois. Ne supprimez pas l'ancien site tant que l'URL de redirection Supabase n'a pas été migrée.
 
 Les prochaines versions validées sur main sont synchronisées vers le dossier `timepilot/` du dépôt d’accueil par son automatisation GitHub; la liste des fichiers d’exécution correspond à ASSETS de sw.js, plus sw.js et les mentions tierces. Ne modifiez pas les identifiants de stockage historique. Les utilisateurs de l'ancienne PWA iOS doivent synchroniser ou exporter une sauvegarde avant d'installer TimePilot depuis la nouvelle adresse.
+
+## Numérotation des versions
+
+La version publique reste **1** tant que le propriétaire de TimePilot ne valide pas explicitement un changement de numéro. Pour chaque livraison technique, modifier uniquement le champ `build` de `version.json`, la constante `BUILD` de `work.js` et le nom du cache de `sw.js` avec le même identifiant interne unique. Les améliorations continuent à être détectées à version publique identique. Ne jamais modifier les clés de stockage ni supprimer les données des utilisateurs durant le déploiement.

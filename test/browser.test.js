@@ -241,7 +241,7 @@ test('migration 1.6, synchronisation et comptes séparés sur profils iPhone et 
   assert.equal(backend.datasets.get(alice.id).payload.entries[day].interventions[0].photos[0], picture);
   assert.equal(await iphone.evaluate(() => localStorage.getItem('horabtp')), JSON.stringify(legacy));
   assert.equal(await iphone.getByText('Historique des versions').count(), 0);
-  assert.ok(await iphone.getByText('Version installée : 1.4', { exact: true }).isVisible());
+  assert.ok(await iphone.getByText('Version installée : 1', { exact: true }).isVisible());
 
   await android.goto(url);
   await login(android, alice);
@@ -608,11 +608,11 @@ test('seules les notes de la dernière mise à jour sont affichées, même hors 
   await settings(page);
   await page.locator('#releaseNotes > summary').click();
   const history = page.locator('#releaseHistory');
-  const recent = history.locator('details[open] > summary').filter({ hasText: 'Nouvel accueil TimePilot' });
-  assert.equal(await recent.locator('.release-version').textContent(), 'Version 1.4');
-  assert.ok(await history.getByText(/L’accueil reprend/).isVisible());
+  const recent = history.locator('details[open] > summary').filter({ hasText: 'TimePilot — version 1' });
+  assert.equal(await recent.locator('.release-version').textContent(), 'Version 1');
+  assert.ok(await history.getByText(/Numéro de version fixé à 1/).isVisible());
   assert.equal(await history.locator('.release-entry').count(), 1);
-  assert.equal(await history.locator('.release-previous').textContent(), 'Version précédente : 1.3 · Nouvelle adresse TimePilot');
+  assert.equal(await history.locator('.release-previous').textContent(), 'Mise à jour précédente · Nouvel accueil TimePilot');
   assert.equal(await history.getByText(/Le bandeau météo indique la ville/).count(), 0);
   assert.equal(await history.getByText('Version 1.6', { exact: true }).count(), 0);
 });
