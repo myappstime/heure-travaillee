@@ -6,15 +6,16 @@ export function startAds(client, viewer) {
   const slot = document.getElementById('advertisingSlot');
   const preferences = document.getElementById('adPrivacyChoice');
   const summary = document.getElementById('workApp');
-  let choice = '', frame, permitted = false, previous, revision = 0;
+  let choice = '', frame, permitted = false, previous, revision = 0, adState = 'empty';
   try { choice = localStorage.getItem(choiceKey) || ''; } catch { /* Keep the choice in memory. */ }
 
   function show() {
-    panel.hidden = !permitted || choice === 'no';
+    panel.hidden = !permitted || choice === 'no' || (choice === 'yes' && adState !== 'candidate');
     prompt.hidden = choice === 'yes';
     if (!permitted || choice !== 'yes') {
       frame?.remove();
       frame = undefined;
+      adState = 'empty';
     } else if (!frame) {
       frame = document.createElement('iframe');
       frame.title = 'Publicité HilltopAds';
@@ -76,6 +77,13 @@ export function startAds(client, viewer) {
     show();
   }
 
+  window.addEventListener('message', event => {
+    if (!frame || event.source !== frame.contentWindow || event.origin !== 'null' ||
+        event.data?.type !== 'ht-ad-state') return;
+    if (!['candidate', 'empty', 'error', 'loaded'].includes(event.data.state)) return;
+    adState = event.data.state;
+    show();
+  });
   preferences.value = choice;
   preferences.onchange = () => setChoice(preferences.value);
   document.getElementById('adAccept').onclick = () => setChoice('yes');
