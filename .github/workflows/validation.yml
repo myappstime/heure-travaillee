@@ -1,0 +1,28 @@
+name: Validation TimePilot
+on:
+  push:
+    branches: [timepilot-validation, main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Tests de données, droits et parcours navigateur
+        env:
+          HT_WEBKIT: '1'
+          HT_CHROMIUM: /tmp/timepilot-chromium
+        run: |
+          ln -s "$(node -e 'console.log(require("playwright").chromium.executablePath())')" /tmp/timepilot-chromium
+          npm test
