@@ -178,12 +178,13 @@ async function start(t) {
   const backend = fixture();
   const url = 'http://127.0.0.1:' + server.address().port + '/timepilot/';
   const errors = [];
-  async function device(profile, { pwa = false, weatherPrompt = false } = {}) {
+  async function device(profile, { pwa = false, weatherPrompt = false, homeStart = false } = {}) {
     const engine = profile.startsWith('iPhone') ? safari : browser;
     const context = await engine.newContext({ ...devices[profile], serviceWorkers: pwa ? 'allow' : 'block' });
     await context.route(SUPABASE_URL + '/**', route =>
       context.htOffline ? route.abort('internetdisconnected') : backend.route(route));
     const page = await context.newPage();
+    if (!homeStart) await page.addInitScript(() => { if (window === top && !localStorage.getItem('ht-start-view')) localStorage.setItem('ht-start-view','today'); });
     if (!weatherPrompt) {
       await page.addInitScript(() => {
         if (window !== top) return;
@@ -240,7 +241,7 @@ test('migration 1.6, synchronisation et comptes séparés sur profils iPhone et 
   assert.equal(backend.datasets.get(alice.id).payload.entries[day].interventions[0].photos[0], picture);
   assert.equal(await iphone.evaluate(() => localStorage.getItem('horabtp')), JSON.stringify(legacy));
   assert.equal(await iphone.getByText('Historique des versions').count(), 0);
-  assert.ok(await iphone.getByText('Version installée : 1.3', { exact: true }).isVisible());
+  assert.ok(await iphone.getByText('Version installée : 1.4', { exact: true }).isVisible());
 
   await android.goto(url);
   await login(android, alice);
@@ -607,11 +608,11 @@ test('seules les notes de la dernière mise à jour sont affichées, même hors 
   await settings(page);
   await page.locator('#releaseNotes > summary').click();
   const history = page.locator('#releaseHistory');
-  const recent = history.locator('details[open] > summary').filter({ hasText: 'Nouvelle adresse TimePilot' });
-  assert.equal(await recent.locator('.release-version').textContent(), 'Version 1.3');
-  assert.ok(await history.getByText(/ancienne adresse reste disponible/).isVisible());
+  const recent = history.locator('details[open] > summary').filter({ hasText: 'Nouvel accueil TimePilot' });
+  assert.equal(await recent.locator('.release-version').textContent(), 'Version 1.4');
+  assert.ok(await history.getByText(/L’accueil reprend/).isVisible());
   assert.equal(await history.locator('.release-entry').count(), 1);
-  assert.equal(await history.locator('.release-previous').textContent(), 'Version précédente : 1.2 · Validation et améliorations de TimePilot');
+  assert.equal(await history.locator('.release-previous').textContent(), 'Version précédente : 1.3 · Nouvelle adresse TimePilot');
   assert.equal(await history.getByText(/Le bandeau météo indique la ville/).count(), 0);
   assert.equal(await history.getByText('Version 1.6', { exact: true }).count(), 0);
 });
@@ -962,4 +963,44 @@ test('changement d’adresse : même session, données synchronisées et donnée
   await guest.locator('#day').fill('2026-12-09');
   assert.equal(await guest.locator('#end').inputValue(), '18:00');
   assert.equal(backend.datasets.get(alice.id).payload.entries['2026-12-09'], undefined);
+});
+
+test('nouvel accueil mobile : menu Standard, fonctions conservées et accès Premium', { timeout: 60000 }, async t => {
+  const { backend, device, url } = await start(t);
+  const page = await device('iPhone 13', {homeStart:true});
+  await page.goto(url);
+  await login(page, alice);
+  await page.locator('#home').waitFor();
+  const labels = () => page.locator('#home .home-row:visible > span').allTextContents();
+  assert.deepEqual(await labels(), ['Tableau de bord','Mes fichiers','Calendrier','Paramètres']);
+  assert.equal(await page.locator('#homePremiumBadge').isVisible(), false);
+  assert.deepEqual(await page.locator('nav button:visible').evaluateAll(nodes=>nodes.map(node=>node.dataset.tab)), ['home','files','history','settings']);
+  await page.locator('#homeDashboard').click();
+  await page.locator('#today').waitFor();
+  assert.ok(await page.locator('#start').isVisible());
+  await page.locator('[data-tab=pay]').click();
+  assert.ok(await page.locator('#gross').isVisible());
+  await page.locator('[data-tab=home]').click();
+  await page.locator('#homeFiles').click();
+  await page.locator('#files').waitFor();
+  await page.locator('#filesReport').click();
+  await page.locator('#monthlyReport').waitFor();
+  await page.locator('#closeMonthlyReport').click();
+  await page.locator('[data-tab=home]').click();
+  backend.premium.set(alice.id, { premium_until: new Date(Date.now()+86400000).toISOString(), confirmed_videos: 0 });
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await page.locator('#homePremiumBadge').waitFor();
+  assert.deepEqual(await labels(), ['Tableau de bord','Mes fichiers','Calendrier','Statistiques détaillées','Exporter (PDF / Excel)','Personnalisation avancée','Historique complet','Outils exclusifs','Paramètres']);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth), true);
+  await page.locator('#homeStats').click();
+  assert.equal(await page.locator('#settingsStats').evaluate(e=>e.open),true);
+  await page.locator('[data-tab=home]').click();
+  backend.premium.set(alice.id,{premium_until:new Date(Date.now()-1000).toISOString(),confirmed_videos:0});
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await page.locator('#homePremiumBadge').waitFor({state:'hidden'});
+  assert.deepEqual(await labels(), ['Tableau de bord','Mes fichiers','Calendrier','Paramètres']);
+  await page.locator('#homeProfile').click();
+  await page.locator('#startView').selectOption('today');
+  await page.reload();
+  await page.locator('#today').waitFor();
 });

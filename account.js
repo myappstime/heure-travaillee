@@ -207,7 +207,7 @@ async function refreshPremium() {
   }
 }
 el('premiumAccount').ontoggle = () => { if (el('premiumAccount').open) refreshPremium(); };
-document.addEventListener('ht-tab-change', () => { if (!el('settings').hidden) refreshPremium(); });
+document.addEventListener('ht-tab-change', () => { if (!el('settings').hidden || !el('home').hidden || !el('files').hidden) refreshPremium(); });
 el('premiumShortcut').onclick = () => {
   document.querySelector('nav [data-tab="settings"]').click();
   el('settingsAccount').open = true;
@@ -248,7 +248,7 @@ async function setup(session) {
     el('accountEmail').textContent = user.email;
     el('workApp').hidden = false;
     el('accountGate').hidden = true;
-    work.tab('today');
+    work.startTab();
     refreshPremium();
     work.startWeather();
     work.startBirthday('member:' + user.id);
@@ -313,7 +313,7 @@ async function continueGuest() {
     el('syncStatus').textContent = 'Les données du visiteur sont enregistrées sur cet appareil.';
     el('workApp').hidden = false;
     el('accountGate').hidden = true;
-    work.tab('today');
+    work.startTab();
     work.startWeather();
     work.startBirthday('visitor');
   } catch {

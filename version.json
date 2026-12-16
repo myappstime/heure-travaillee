@@ -1,6 +1,15 @@
 {
-  "version": "1.3",
+  "version": "1.4",
   "history": [
+    {
+      "version": "1.4",
+      "title": "Nouvel accueil TimePilot",
+      "details": [
+        "L’accueil reprend les accès Standard et Premium, sans remplacer le tableau de bord actuel.",
+        "Mes fichiers regroupe les relevés, les interventions et les sauvegardes.",
+        "Le tableau de bord, le calendrier, le résumé et les réglages existants sont conservés."
+      ]
+    },
     {
       "version": "1.3",
       "title": "Nouvelle adresse TimePilot",
