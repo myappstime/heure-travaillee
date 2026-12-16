@@ -116,6 +116,7 @@ function hideWork() {
 function accountControls(visitor) {
   el('accountTitle').textContent = visitor ? 'Mode visiteur' : 'Mon compte';
   el('inboxBell').hidden = visitor;
+  el('premiumShortcut').hidden = visitor;
   el('syncNow').hidden = visitor;
   el('accountBackups').hidden = visitor;
   el('premiumAccount').hidden = visitor;
@@ -150,6 +151,12 @@ async function refreshPremium() {
   }
 }
 el('premiumAccount').ontoggle = refreshPremium;
+el('premiumShortcut').onclick = () => {
+  document.querySelector('nav [data-tab="settings"]').click();
+  const premium = el('premiumAccount');
+  premium.open = true;
+  premium.scrollIntoView({ block: 'center', behavior: 'smooth' });
+};
 
 async function setup(session) {
   if (guestMode || !session || identity !== session.user.id || active?.id === identity || entering === generation) return;
