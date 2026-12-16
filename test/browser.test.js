@@ -616,11 +616,11 @@ test('seules les notes de la dernière mise à jour sont affichées, même hors 
   await settings(page);
   await page.locator('#releaseNotes > summary').click();
   const history = page.locator('#releaseHistory');
-  const recent = history.locator('details[open] > summary').filter({ hasText: 'Tableau de bord, compte et résumé mensuel' });
+  const recent = history.locator('details[open] > summary').filter({ hasText: 'TimePilot sans publicité pour tous' });
   assert.equal(await recent.locator('.release-version').textContent(), 'Version 1');
-  assert.ok(await history.getByText(/Ouverture directe du tableau de bord/).isVisible());
+  assert.ok(await history.getByText(/Suppression de HilltopAds/).isVisible());
   assert.equal(await history.locator('.release-entry').count(), 1);
-  assert.equal(await history.locator('.release-previous').textContent(), 'Mise à jour précédente · TimePilot — version 1');
+  assert.equal(await history.locator('.release-previous').textContent(), 'Mise à jour précédente · Tableau de bord, compte et résumé mensuel');
   assert.equal(await history.getByText(/Le bandeau météo indique la ville/).count(), 0);
   assert.equal(await history.getByText('Version 1.6', { exact: true }).count(), 0);
 });
