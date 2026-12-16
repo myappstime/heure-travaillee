@@ -4,7 +4,6 @@ import { readCache } from './work-data.js';
 import { startSync } from './sync.js';
 import { startSupport } from './support.js';
 import { openGuest } from './guest.js';
-import { startAds } from './ads.js';
 
 const el = id => document.getElementById(id);
 const work = window.htWork;
@@ -92,13 +91,6 @@ const modes = {
 
 let mode = 'login', active, identity, loginNotice, entering, generation = 0, logoutInProgress = false;
 let emailAction, admin, support, checkingAccess, guestMode = false, guestTransition = false;
-const ads = startAds(client, () => {
-  if (el('workApp').hidden) return;
-  if (guestMode) return 'visitor';
-  if (!active?.current()) return;
-  if (!active.admin && active.user.email?.toLowerCase() === 'tm--13@msn.com') return;
-  return active;
-});
 const notify = message => { el('authNotice').textContent = message; };
 
 function authMode(next, message = '') {
@@ -142,7 +134,6 @@ function authError(error) {
 
 function hideWork() {
   el('workApp').hidden = true;
-  ads.reset();
   work.setAdmin(false);
   work.setPremium(null);
   for (const item of document.querySelectorAll('.settings-item')) item.open = false;
@@ -157,7 +148,6 @@ function hideWork() {
   el('accountRole').textContent = 'Standard';
   el('paypalOffers').hidden = false;
   el('premiumAccount').hidden = true;
-  el('premiumProgress').hidden = true;
   el('premiumStatus').textContent = '';
   support?.clear();
   support = undefined;
@@ -185,7 +175,6 @@ async function refreshPremium() {
   if (!account || !account.current()) return;
   const request = (account.premiumRequest || 0) + 1;
   account.premiumRequest = request;
-  el('premiumProgress').hidden = true;
   if (account.admin) {
     el('accountRole').textContent = 'Administrateur · Premium';
     el('premiumStatus').textContent = 'Accès Premium permanent (administration).';
@@ -194,7 +183,7 @@ async function refreshPremium() {
   }
   el('premiumStatus').textContent = 'Chargement de votre offre…';
   try {
-    const { data, error } = await client.from('ht_premium').select('premium_until,confirmed_videos')
+    const { data, error } = await client.from('ht_premium').select('premium_until')
       .eq('user_id', account.id).maybeSingle();
     if (error) throw error;
     if (account !== active || !account.current() || request !== account.premiumRequest) return;
@@ -206,16 +195,9 @@ async function refreshPremium() {
       el('paypalOffers').hidden = true;
       return;
     }
-    const watched = data?.confirmed_videos ?? 0;
-    const remaining = 15 - watched;
     el('premiumStatus').textContent = 'Offre standard';
     el('accountRole').textContent = 'Standard';
     el('paypalOffers').hidden = false;
-    el('premiumVideoCount').value = watched;
-    el('premiumVideosRemaining').textContent = remaining === 1
-      ? 'Il reste 1 vidéo à regarder.'
-      : 'Il reste ' + remaining + ' vidéos à regarder.';
-    el('premiumProgress').hidden = false;
   } catch {
     if (account === active && request === account.premiumRequest) {
       work.setPremium(null);
@@ -495,7 +477,6 @@ async function refreshVisible() {
         account.admin = admin;
         work.setAdmin(admin);
         accountControls(false);
-        ads.refresh();
         support = startSupport(client, account.user, admin, account.current);
       }
     }

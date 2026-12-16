@@ -285,7 +285,7 @@ test('l’admin règle les annonces et offre un jour ou un mois, le membre voit 
   await settings(member);
   await member.locator('#accountPanel').getByText('Offre Premium', { exact: true }).click();
   assert.equal(await member.locator('#managePremium').isVisible(), false);
-  await member.getByText('Il reste 15 vidéos à regarder.', { exact: true }).waitFor();
+  assert.equal(await member.locator('#premiumProgress').count(), 0);
   if (await member.locator('#settings').isVisible()) {
     if (!await member.locator('#settingsNotifications').evaluate(node => node.open)) await member.locator('#settingsNotifications > summary').click();
     await member.locator('#settingsInbox').click();
@@ -298,11 +298,6 @@ test('l’admin règle les annonces et offre un jour ou un mois, le membre voit 
     if (!await administrator.locator('#settingsNotifications').evaluate(node => node.open)) await administrator.locator('#settingsNotifications > summary').click();
     await administrator.locator('#settingsInbox').click();
   } else await administrator.locator('#inboxBell').click();
-  const toggle = administrator.locator('#adminAdsEnabled');
-  await toggle.check();
-  await administrator.getByText('Publicités affichées pour votre compte.', { exact: true }).waitFor();
-  await toggle.uncheck();
-  await administrator.getByText('Publicités masquées pour votre compte.', { exact: true }).waitFor();
   await settings(administrator);
   assert.equal(await administrator.locator('#accountRole').textContent(),'Administrateur · Premium');
   assert.ok(await administrator.locator('#settingsPremiumBadge').isVisible());
@@ -621,11 +616,11 @@ test('seules les notes de la dernière mise à jour sont affichées, même hors 
   await settings(page);
   await page.locator('#releaseNotes > summary').click();
   const history = page.locator('#releaseHistory');
-  const recent = history.locator('details[open] > summary').filter({ hasText: 'Tableau de bord, compte et résumé mensuel' });
+  const recent = history.locator('details[open] > summary').filter({ hasText: 'TimePilot sans publicité pour tous' });
   assert.equal(await recent.locator('.release-version').textContent(), 'Version 1');
-  assert.ok(await history.getByText(/Ouverture directe du tableau de bord/).isVisible());
+  assert.ok(await history.getByText(/Suppression de HilltopAds/).isVisible());
   assert.equal(await history.locator('.release-entry').count(), 1);
-  assert.equal(await history.locator('.release-previous').textContent(), 'Mise à jour précédente · TimePilot — version 1');
+  assert.equal(await history.locator('.release-previous').textContent(), 'Mise à jour précédente · Tableau de bord, compte et résumé mensuel');
   assert.equal(await history.getByText(/Le bandeau météo indique la ville/).count(), 0);
   assert.equal(await history.getByText('Version 1.6', { exact: true }).count(), 0);
 });
@@ -783,86 +778,35 @@ test('le samedi utilise son horaire contractuel sans modifier les données du di
   assert.equal(entries['2026-12-19'].d, 60);
 });
 
-test('la bannière dépend du consentement, du compte Premium et du réglage personnel de l’administration', { timeout: 60000 }, async t => {
+test('aucune publicité pour les visiteurs, membres et administrateurs malgré un ancien consentement', { timeout: 60000 }, async t => {
   const { backend, device, url } = await start(t);
   const adminPage = await device('Desktop Chrome');
   const visitor = await device('iPhone 13');
   const member = await device('Pixel 7');
-  const banner = page => page.frameLocator('#advertisingSlot iframe').getByText('Annonce de test isolée');
-  const loads = new Map();
+  const requests = [];
   for (const page of [visitor, member, adminPage]) {
-    loads.set(page, 0);
-    await page.context().route('https://unfoldedtrade.com/**', async route => {
-      assert.equal(route.request().url(), 'https://unfoldedtrade.com/biXEV.s/d/GalV0-YNWLcH/He-mx9BuhZZUslok/PHTHcS3fMuzcU/4xMOTKcmtnNrz/cMz/NUTegZylMNQW');
-      loads.set(page, loads.get(page) + 1);
-      assert.equal(route.request().headers().referer, undefined);
-      return route.fulfill({ contentType: 'application/javascript', body:
-        `let isolated = false;
-        try { top.document.body; } catch { isolated = true; }
-        document.body.textContent = isolated && self.origin === 'null' && !document.referrer
-          ? 'Annonce de test isolée' : 'Isolation manquante';
-          const sample = document.createElement('canvas');
-          sample.width = 120; sample.height = 32; document.body.append(sample);`
-      });
+    page.on('request', request => {
+      if (/unfoldedtrade|phoroglopsu|googlesyndication|doubleclick|googletagmanager|ads-frame|ht_ad_settings/i.test(request.url())) requests.push(request.url());
+    });
+    await page.addInitScript(() => {
+      localStorage.setItem('ht-hilltopads-consent', 'yes');
+      localStorage.setItem('ht-google-ads-consent', 'yes');
     });
     await page.goto(url);
   }
   await visitor.locator('#authGuest').click();
   await login(member, alice);
   await login(adminPage, admin);
-  for (const page of [visitor, member, adminPage]) await page.locator('[data-tab=pay]').click();
-  await visitor.locator('#adAccept').waitFor();
-  await member.locator('#adAccept').waitFor();
-  assert.equal(await adminPage.locator('#advertising').isVisible(), false);
-  assert.deepEqual([...loads.values()], [0, 0, 0]);
-  await visitor.locator('#adDecline').click();
-  assert.equal(await visitor.locator('#advertising').isVisible(), false);
-  assert.equal(loads.get(visitor), 0);
-  await settings(visitor);
-  await visitor.getByText('Préférences publicitaires', { exact: true }).click();
-  await visitor.locator('#adPrivacyChoice').selectOption('yes');
-  await visitor.locator('[data-tab=pay]').click();
-  await banner(visitor).waitFor();
-  await member.locator('#adAccept').click();
-  await banner(member).waitFor();
-
-  const toggle = adminPage.locator('#adminAdsEnabled');
-  if (await adminPage.locator('#settings').isVisible()) {
-    if (!await adminPage.locator('#settingsNotifications').evaluate(node => node.open)) await adminPage.locator('#settingsNotifications > summary').click();
-    await adminPage.locator('#settingsInbox').click();
-  } else await adminPage.locator('#inboxBell').click();
-  await toggle.check();
-  await adminPage.getByText('Publicités affichées pour votre compte.').waitFor();
-  const paid = { premium_until: new Date(Date.now() + 86400000).toISOString(), confirmed_videos: 0 };
-  backend.premium.set(admin.id, paid);
-  await adminPage.locator('[data-tab=pay]').click();
-  await adminPage.locator('#adAccept').click();
-  await banner(adminPage).waitFor();
-  if (await adminPage.locator('#settings').isVisible()) {
-    if (!await adminPage.locator('#settingsNotifications').evaluate(node => node.open)) await adminPage.locator('#settingsNotifications > summary').click();
-    await adminPage.locator('#settingsInbox').click();
-  } else await adminPage.locator('#inboxBell').click();
-  await toggle.uncheck();
-  await adminPage.getByText('Publicités masquées pour votre compte.').waitFor();
-  const personalSettings = adminPage.waitForResponse(response => response.url().includes('/rest/v1/ht_ad_settings'));
-  await adminPage.locator('[data-tab=pay]').click();
-  await personalSettings;
-  assert.equal(await adminPage.locator('#advertisingSlot iframe').count(), 0);
-  assert.equal(loads.get(adminPage), 1);
-  await banner(visitor).waitFor();
-  await banner(member).waitFor();
-
-  backend.premium.set(alice.id, paid);
+  for (const page of [visitor, member, adminPage]) {
+    await page.locator('[data-tab=pay]').click();
+    await settings(page);
+    assert.equal(await page.locator('#advertising, #adPrivacyChoice, #adminAdSettings, #premiumProgress').count(), 0);
+  }
+  backend.premium.set(alice.id, {premium_until: new Date(Date.now()+86400000).toISOString(), confirmed_videos: 0});
   await member.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await member.locator('#advertisingSlot iframe').waitFor({ state: 'detached' });
-  assert.equal(loads.get(member), 1);
-  await settings(visitor);
-  await visitor.locator('#adPrivacyChoice').selectOption('no');
-  await visitor.locator('[data-tab=pay]').click();
-  assert.equal(await visitor.locator('#advertisingSlot iframe').count(), 0);
-  assert.equal(loads.get(visitor), 1);
+  await member.locator('#settingsPremiumBadge').waitFor();
+  assert.deepEqual(requests, []);
 });
-
 
 test('réglages Standard et Premium : cinq rubriques exclusives, révocation et changement de compte', { timeout: 60000 }, async t => {
   const { backend, device, url } = await start(t);

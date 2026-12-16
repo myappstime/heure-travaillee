@@ -3,6 +3,15 @@
   "history": [
     {
       "version": "1",
+      "title": "TimePilot sans publicité pour tous",
+      "details": [
+        "Suppression de HilltopAds, des annonces et des préférences publicitaires pour tous les comptes et les visiteurs.",
+        "Retrait du compteur de vidéos publicitaires ; les outils et cadeaux Premium restent disponibles.",
+        "Mise à jour du cache de l’application."
+      ]
+    },
+    {
+      "version": "1",
       "title": "Tableau de bord, compte et résumé mensuel",
       "details": [
         "Ouverture directe du tableau de bord.",
