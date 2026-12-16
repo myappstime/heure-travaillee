@@ -139,7 +139,7 @@ async function refreshPremium() {
     }
     const watched = data?.confirmed_videos ?? 0;
     const remaining = 15 - watched;
-    el('premiumStatus').textContent = 'Offre gratuite';
+    el('premiumStatus').textContent = 'Offre standard';
     el('premiumVideoCount').value = watched;
     el('premiumVideosRemaining').textContent = remaining === 1
       ? 'Il reste 1 vidéo à regarder.'
