@@ -29,12 +29,13 @@ export function startAds(client, viewer) {
   }
 
   function setChoice(value) {
+    const wasPermitted = permitted;
     choice = value;
     preferences.value = choice;
     try { localStorage.setItem(choiceKey, choice); } catch { /* Keep the choice in memory. */ }
     show();
     if (choice !== 'no') refresh();
-    else if (permitted) {
+    else if (wasPermitted) {
       document.querySelector('[data-tab="settings"]')?.click();
       const offer = document.getElementById('paypalOffers');
       const details = offer?.closest('details');
