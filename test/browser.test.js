@@ -847,6 +847,20 @@ test('la bannière dépend du consentement, du compte Premium et du réglage per
 test('réglages Standard et Premium : cinq rubriques exclusives, révocation et changement de compte', { timeout: 60000 }, async t => {
   const { backend, device, url } = await start(t);
   const page = await device('iPhone 13');
+  backend.datasets.set(alice.id, {
+    revision: 1,
+    payload: { settings: { rate: 20 }, pause: true, entries: {
+      '2026-12-01': { k: 'Travail', w: 480, d: 60, t: 420, start: '08:00', end: '17:00', pause: true },
+      '2026-11-30': { k: 'Travail', w: 420, d: -60, t: 480, start: '08:00', end: '16:00', pause: true }
+    } }
+  });
+  await page.addInitScript(() => {
+    window.print = () => {
+      const printed = document.getElementById('premiumPrintSheet');
+      document.documentElement.dataset.printedText = printed.textContent;
+      window.dispatchEvent(new Event('afterprint'));
+    };
+  });
   await page.goto(url);
   await login(page, alice);
   await page.locator('[data-tab=settings]').click();
@@ -862,6 +876,21 @@ test('réglages Standard et Premium : cinq rubriques exclusives, révocation et 
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.locator('#settingsStats > summary').click();
   await page.locator('#premiumStatsOutput').getByText('Temps travaillé').waitFor();
+  assert.equal(await page.locator('#premiumStatsOutput .premium-metric').filter({ hasText: 'Temps travaillé' }).locator('strong').textContent(), '15 h 00');
+  await page.locator('#settingsHistory > summary').click();
+  assert.equal(await page.locator('#premiumHistoryList article').count(), 2);
+  await page.locator('#premiumHistorySearch').fill('2026-11');
+  assert.equal(await page.locator('#premiumHistoryList article').count(), 1);
+  assert.match(await page.locator('#premiumHistoryList article').textContent(), /2026-11-30/);
+  await page.locator('#settingsExport > summary').click();
+  const csv = page.waitForEvent('download');
+  await page.locator('#premiumCsv').click();
+  const download = await csv;
+  assert.equal(download.suggestedFilename(), 'timepilot.csv');
+  await page.locator('#premiumPrint').click();
+  assert.match(await page.locator('html').getAttribute('data-printed-text'), /TimePilot.*2026-12-01.*2026-11-30/);
+  assert.equal(await page.locator('#premiumPrintSheet').textContent(), '');
+
   await page.locator('#settingsCustomize > summary').click();
   await page.locator('#premiumAccent').selectOption('blue');
   assert.equal(await page.locator('#settings').getAttribute('data-accent'), 'blue');
@@ -880,4 +909,11 @@ test('réglages Standard et Premium : cinq rubriques exclusives, révocation et 
   await login(page, bob);
   await page.locator('[data-tab=settings]').click();
   assert.deepEqual(await labels(), ['Compte','Notifications','Confidentialité','À propos']);
+  await page.locator('#settingsAccount > summary').click();
+  await page.locator('#signOut').click();
+  await page.locator('#authGuest').click();
+  await page.locator('#workApp').waitFor();
+  await page.locator('[data-tab=settings]').click();
+  assert.deepEqual(await labels(), ['Compte','Notifications','Confidentialité','À propos']);
+  assert.equal(await page.locator('#settingsPremiumBadge').isVisible(), false);
 });
