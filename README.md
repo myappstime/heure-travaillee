@@ -1,4 +1,4 @@
-# TimePilot — version 1.1
+# TimePilot — version 1.2
 
 Application web installable de suivi des heures, des interventions et de la paie. Le site GitHub Pages utilise la branche `main` à la racine du dépôt.
 

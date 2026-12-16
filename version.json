@@ -1,6 +1,15 @@
 {
-  "version": "1.1",
+  "version": "1.2",
   "history": [
+    {
+      "version": "1.2",
+      "title": "Validation et améliorations de TimePilot",
+      "details": [
+        "Vérification des réglages Standard et Premium, des statistiques, de l’historique, des exports et de la personnalisation.",
+        "Amélioration des libellés accessibles et du chargement des publicités après consentement.",
+        "Aucune modification de la base de données des utilisateurs."
+      ]
+    },
     {
       "version": "1.1",
       "title": "TimePilot : nouveaux réglages Standard et Premium",

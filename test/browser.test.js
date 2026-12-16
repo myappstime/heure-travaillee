@@ -240,7 +240,7 @@ test('migration 1.6, synchronisation et comptes séparés sur profils iPhone et 
   assert.equal(backend.datasets.get(alice.id).payload.entries[day].interventions[0].photos[0], picture);
   assert.equal(await iphone.evaluate(() => localStorage.getItem('horabtp')), JSON.stringify(legacy));
   assert.equal(await iphone.getByText('Historique des versions').count(), 0);
-  assert.ok(await iphone.getByText('Version installée : 1.1', { exact: true }).isVisible());
+  assert.ok(await iphone.getByText('Version installée : 1.2', { exact: true }).isVisible());
 
   await android.goto(url);
   await login(android, alice);
@@ -492,7 +492,7 @@ test('la date, le mois en cours et la météo suivent les choix de l’utilisate
   await page.locator('[data-tab=history]').click();
   await page.locator('#month').fill('2026-12');
   await page.locator('[data-tab=pay]').click();
-  const payMonth = page.getByLabel('Mois en cours');
+  const payMonth = page.locator('#pay').getByLabel('Mois en cours', { exact: true });
   assert.equal(await payMonth.inputValue(), '2027-01');
   await payMonth.fill('2026-11');
   await page.locator('[data-tab=history]').click();
@@ -604,11 +604,11 @@ test('seules les notes de la dernière mise à jour sont affichées, même hors 
   await settings(page);
   await page.locator('#releaseNotes > summary').click();
   const history = page.locator('#releaseHistory');
-  const recent = history.locator('details[open] > summary').filter({ hasText: 'TimePilot : nouveaux réglages Standard et Premium' });
-  assert.equal(await recent.locator('.release-version').textContent(), 'Version 1.1');
-  assert.ok(await history.getByText(/Les réglages sont regroupés/).isVisible());
+  const recent = history.locator('details[open] > summary').filter({ hasText: 'Validation et améliorations de TimePilot' });
+  assert.equal(await recent.locator('.release-version').textContent(), 'Version 1.2');
+  assert.ok(await history.getByText(/Vérification des réglages/).isVisible());
   assert.equal(await history.locator('.release-entry').count(), 1);
-  assert.equal(await history.locator('.release-previous').textContent(), 'Version précédente : 1 · Un bandeau pour votre anniversaire');
+  assert.equal(await history.locator('.release-previous').textContent(), 'Version précédente : 1.1 · TimePilot : nouveaux réglages Standard et Premium');
   assert.equal(await history.getByText(/Le bandeau météo indique la ville/).count(), 0);
   assert.equal(await history.getByText('Version 1.6', { exact: true }).count(), 0);
 });
@@ -775,14 +775,16 @@ test('la bannière dépend du consentement, du compte Premium et du réglage per
   for (const page of [visitor, member, adminPage]) {
     loads.set(page, 0);
     await page.context().route('https://unfoldedtrade.com/**', async route => {
-      assert.equal(route.request().url(), 'https://unfoldedtrade.com/bQXOV.sHdDGllZ0YYUW/cH/UeOm/9KuLZOUrlFk/PITDcq3/MXzLUD4nMMT_c/tiN/zVczz_NrTZgayeMlQF');
+      assert.equal(route.request().url(), 'https://unfoldedtrade.com/biXEV.s/d/GalV0-YNWLcH/He-mx9BuhZZUslok/PHTHcS3fMuzcU/4xMOTKcmtnNrz/cMz/NUTegZylMNQW');
       loads.set(page, loads.get(page) + 1);
       assert.equal(route.request().headers().referer, undefined);
       return route.fulfill({ contentType: 'application/javascript', body:
         `let isolated = false;
         try { top.document.body; } catch { isolated = true; }
         document.body.textContent = isolated && self.origin === 'null' && !document.referrer
-          ? 'Annonce de test isolée' : 'Isolation manquante';`
+          ? 'Annonce de test isolée' : 'Isolation manquante';
+          const sample = document.createElement('canvas');
+          sample.width = 120; sample.height = 32; document.body.append(sample);`
       });
     });
     await page.goto(url);

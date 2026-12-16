@@ -10,13 +10,13 @@ export function startAds(client, viewer) {
   try { choice = localStorage.getItem(choiceKey) || ''; } catch { /* Keep the choice in memory. */ }
 
   function show() {
-    panel.hidden = !permitted || choice === 'no' || (choice === 'yes' && adState !== 'candidate');
     prompt.hidden = choice === 'yes';
     if (!permitted || choice !== 'yes') {
       frame?.remove();
       frame = undefined;
       adState = 'empty';
     } else if (!frame) {
+      adState = 'pending';
       frame = document.createElement('iframe');
       frame.title = 'Publicité HilltopAds';
       frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
@@ -27,6 +27,7 @@ export function startAds(client, viewer) {
       frame.src = './ads-frame.html';
       slot.replaceChildren(frame);
     }
+    panel.hidden = !permitted || choice === 'no' || (choice === 'yes' && !['pending','loaded','candidate'].includes(adState));
   }
 
   function setChoice(value) {
@@ -82,6 +83,8 @@ export function startAds(client, viewer) {
     if (!frame || event.source !== frame.contentWindow || event.origin !== 'null' ||
         event.data?.type !== 'ht-ad-state') return;
     if (!['candidate', 'empty', 'error', 'loaded'].includes(event.data.state)) return;
+    if ((adState === 'pending' && event.data.state === 'empty') ||
+        (adState === 'candidate' && event.data.state === 'loaded')) return;
     adState = event.data.state;
     show();
   });
