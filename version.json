@@ -3,6 +3,15 @@
   "history": [
     {
       "version": "1",
+      "title": "Mes fichiers dans les réglages",
+      "details": [
+        "Les relevés, interventions, sauvegardes et exports sont regroupés dans Réglages → Mes fichiers.",
+        "Le menu inférieur revient à quatre onglets, sans supprimer les données ni les fonctions.",
+        "L’export PDF et CSV (Excel) reste réservé aux comptes Premium."
+      ]
+    },
+    {
+      "version": "1",
       "title": "Tableau de bord, compte et résumé mensuel",
       "details": [
         "Ouverture directe du tableau de bord.",
@@ -168,5 +177,5 @@
       ]
     }
   ],
-  "build": "timepilot-20261216-r03"
+  "build": "timepilot-20261216-r04"
 }

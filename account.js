@@ -226,7 +226,7 @@ async function refreshPremium() {
   }
 }
 el('premiumAccount').ontoggle = () => { if (el('premiumAccount').open) refreshPremium(); };
-document.addEventListener('ht-tab-change', () => { if (!el('settings').hidden || !el('home').hidden || !el('files').hidden) refreshPremium(); });
+document.addEventListener('ht-tab-change', () => { if (!el('settings').hidden || !el('home').hidden) refreshPremium(); });
 el('premiumShortcut').onclick = () => {
   document.querySelector('nav [data-tab="settings"]').click();
   el('settingsAccount').open = true;
