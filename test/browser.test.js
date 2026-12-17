@@ -81,6 +81,17 @@ function fixture() {
       const owner = field('user_id');
       return result(owner === actor && premium.has(owner) ? [premium.get(owner)] : []);
     }
+    if (named === 'ht_member_premium_status') {
+      if (actor !== admin.id) return respond({ code: '42501' }, 403);
+      return respond(body.member_ids.map(user_id => ({ user_id, premium_until: premium.get(user_id)?.premium_until ?? null })));
+    }
+    if (named === 'ht_remove_premium_days') {
+      if (actor !== admin.id) return respond({ code: '42501' }, 403);
+      const old = premium.get(body.member_id);
+      const until = new Date(Math.max(Date.now(), Date.parse(old.premium_until) - body.duration_days * 86400000)).toISOString();
+      premium.set(body.member_id, { ...old, premium_until: until });
+      return respond(until);
+    }
     if (named === 'ht_offer_premium_month' || named === 'ht_offer_premium_days') {
       if (actor !== admin.id) return respond({ code: '42501' }, 403);
       const days=named==='ht_offer_premium_month'?30:body.duration_days;
@@ -276,7 +287,7 @@ test('migration 1.6, synchronisation et comptes séparés sur profils iPhone et 
   }
 });
 
-test('l’admin règle les annonces et offre un jour ou un mois, le membre voit sa progression', { timeout: 60000 }, async t => {
+test('l’admin ajoute ou retire des jours Premium, le profil du membre suit son statut', { timeout: 60000 }, async t => {
   const { backend, device, url } = await start(t);
   const administrator = await device('Desktop Chrome');
   const member = await device('iPhone 13');
@@ -303,14 +314,15 @@ test('l’admin règle les annonces et offre un jour ou un mois, le membre voit 
   assert.ok(await administrator.locator('#settingsPremiumBadge').isVisible());
   await administrator.locator('#adminMembersShortcut').click();
   const memberRow=administrator.locator('#memberList article').filter({ hasText: alice.email });
+  await memberRow.getByText('Gérer le Premium', { exact: true }).click();
   await memberRow.locator('select').selectOption('1');
-  await memberRow.getByRole('button', { name: 'Offrir Premium' }).click();
+  await memberRow.getByRole('button', { name: 'Ajouter des jours' }).click();
   await administrator.locator('#supportStatus').getByText(/Premium offert/).waitFor();
   assert.ok(Date.parse(backend.premium.get(alice.id).premium_until)>Date.now());
   const firstExpiry=Date.parse(backend.premium.get(alice.id).premium_until);
   await memberRow.locator('select').selectOption('month');
   const giftResponse=administrator.waitForResponse(r=>r.url().includes('/rpc/ht_offer_premium_month'));
-  await memberRow.getByRole('button', { name: 'Offrir Premium' }).click();
+  await memberRow.getByRole('button', { name: 'Ajouter des jours' }).click();
   await giftResponse;
   assert.ok(Date.parse(backend.premium.get(alice.id).premium_until)>firstExpiry);
   await administrator.locator('#supportStatus').getByText(/Premium offert/).waitFor();
@@ -320,6 +332,19 @@ test('l’admin règle les annonces et offre un jour ou un mois, le membre voit 
   await member.locator('#premiumAccount summary').click();
   await member.locator('#premiumStatus').getByText(/Premium actif jusqu’au/).waitFor();
   assert.equal(await member.locator('#premiumProgress').isVisible(), false);
+  assert.ok(await member.locator('#accountPremiumCrown').isVisible());
+
+  const extended = Date.parse(backend.premium.get(alice.id).premium_until);
+  await memberRow.locator('select').selectOption('7');
+  await memberRow.getByRole('button', { name: 'Retirer des jours' }).click();
+  await administrator.locator('#supportStatus').getByText(/Jours Premium retirés/).waitFor();
+  assert.equal(Date.parse(backend.premium.get(alice.id).premium_until), extended - 7 * 86400000);
+  await memberRow.locator('select').selectOption('30');
+  await memberRow.getByRole('button', { name: 'Retirer des jours' }).click();
+  await memberRow.getByText('Standard', { exact: true }).waitFor();
+  await member.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await member.locator('#accountPremiumCrown').waitFor({ state: 'hidden' });
+  assert.equal(await member.locator('#accountRole').textContent(), 'Standard');
 });
 
 test('notifications privées, réponse administrateur, inscription et récupération', { timeout: 60000 }, async t => {

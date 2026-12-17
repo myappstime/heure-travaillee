@@ -5,6 +5,7 @@
       "version": "1",
       "title": "TimePilot sans publicité pour tous",
       "details": [
+        "Mes espaces réorganisés et couronne Premium sur le profil. L’administration peut ajouter ou retirer des jours Premium.",
         "Suppression de HilltopAds, des annonces et des préférences publicitaires pour tous les comptes et les visiteurs.",
         "Retrait du compteur de vidéos publicitaires ; les outils et cadeaux Premium restent disponibles.",
         "Mise à jour du cache de l’application."
@@ -177,5 +178,5 @@
       ]
     }
   ],
-  "build": "timepilot-20261216-r03"
+  "build": "timepilot-20261217-premium"
 }

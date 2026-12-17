@@ -132,12 +132,17 @@ test('les cadeaux Premium et les vidéos confirmées respectent les droits et le
   await db.exec('create role service_role bypassrls');
   await db.exec(await readFile(new URL('../supabase/migrations/20261215200243_publicites_acces_premium.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/20261215201304_compteur_premium_prive.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/20261216222149_cadeaux_premium_duree_personnalisee.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/20261217062434_gestion_jours_premium.sql', import.meta.url), 'utf8'));
 
   await login('anon');
+  await assert.rejects(query('select public.ht_remove_premium_days($1,7)', [bob]), { code: '42501' });
   await assert.rejects(query("select public.ht_credit_premium_video($1,'fake')", [alice]), { code: '42501' });
   await login('authenticated', alice);
   await assert.rejects(query("select public.ht_credit_premium_video($1,'fake')", [alice]), { code: '42501' });
   await assert.rejects(query('select public.ht_offer_premium_month($1)', [alice]), { code: '42501' });
+  await assert.rejects(query('select * from public.ht_member_premium_status(array[$1]::uuid[])', [bob]), { code: '42501' });
+  await assert.rejects(query('select public.ht_remove_premium_days($1,7)', [bob]), { code: '42501' });
   assert.equal(await query('update public.ht_ad_settings set ads_enabled=true returning ads_enabled'), undefined);
   await assert.rejects(query('insert into public.ht_premium(user_id, premium_until) values ($1,now())', [alice]), { code: '42501' });
 
@@ -149,6 +154,11 @@ test('les cadeaux Premium et les vidéos confirmées respectent les droits et le
   const firstGift = await query('select public.ht_offer_premium_month($1) as expires', [bob]);
   const secondGift = await query('select public.ht_offer_premium_month($1) as expires', [bob]);
   assert.ok(+secondGift.expires > +firstGift.expires);
+  const status = await query('select * from public.ht_member_premium_status(array[$1]::uuid[])', [bob]);
+  assert.deepEqual(status, { user_id: bob, premium_until: secondGift.expires });
+  await assert.rejects(query('select public.ht_remove_premium_days($1,31)', [bob]), { code: '22023' });
+  const reduced = await query('select public.ht_remove_premium_days($1,7) as expires', [bob]);
+  assert.equal(+reduced.expires, +secondGift.expires - 7 * 86400000);
 
   await login('service_role');
   for (let view = 1; view < 15; view++) assert.deepEqual(await credit(alice, 'view-' + view), { accepted: true });
@@ -170,5 +180,11 @@ test('les cadeaux Premium et les vidéos confirmées respectent les droits et le
   assert.equal(await query('select premium_until from public.ht_premium where user_id=$1', [bob]), undefined);
   assert.deepEqual(await query('select premium_until > now() as live, confirmed_videos from public.ht_premium where user_id=$1', [alice]),
     { live: true, confirmed_videos: 0 });
+  await login('authenticated', admin);
+  await query('select public.ht_remove_premium_days($1,30)', [alice]);
+  await query('select public.ht_remove_premium_days($1,30)', [alice]);
+  assert.deepEqual(await query('select premium_until > now() as live from public.ht_member_premium_status(array[$1]::uuid[])', [alice]), { live: false });
+  await login('authenticated', alice);
+  assert.deepEqual(await query('select confirmed_videos from public.ht_premium where user_id=$1', [alice]), { confirmed_videos: 0 });
   await assert.rejects(query('update public.ht_premium set premium_until=null where user_id=$1 returning user_id', [alice]), { code: '42501' });
 });

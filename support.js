@@ -5,6 +5,8 @@ const kinds = { signup: 'Nouvelle inscription', request: 'Nouvelle demande ou co
   message: 'Nouveau message', reply: 'Réponse de l’administrateur' };
 const PAGE = 25;
 const date = value => new Date(value).toLocaleString('fr-FR');
+const DAY = 86400000;
+const remainingDays = expires => Math.max(0, Math.ceil(((Date.parse(expires) || 0) - Date.now()) / DAY));
 
 function checked({ data, error }) {
   if (error) throw error;
@@ -28,7 +30,7 @@ function action(text, handler) {
 export function startSupport(client, user, admin, current) {
   const uid = user.id;
   let threadId, memberId, latestNotice, threads = [], notices = [], members = [], messages = [];
-  let threadEpoch = 0, badgeTask, newDraft, replyDraft;
+  let threadEpoch = 0, memberEpoch = 0, badgeTask, newDraft, replyDraft;
   const say = message => { if (current()) el('supportStatus').textContent = message; };
   const problem = () => say('L’opération a échoué. Vérifiez la connexion et réessayez.');
   const visible = () => current() && !el('support').hidden;
@@ -122,18 +124,27 @@ export function startSupport(client, user, admin, current) {
 
   async function listMembers(reset, selected) {
     if (!admin) return;
+    const epoch = ++memberEpoch;
+    const valid = () => current() && epoch === memberEpoch;
     const start = reset ? 0 : members.length;
     const response = await client.from('ht_members').select('user_id,email,suspended,created_at')
       .neq('user_id', uid).order('created_at', { ascending: false }).order('user_id').range(start, start + PAGE - 1);
     const data = checked(response);
-    if (!current()) return;
-    members = reset ? data : [...members, ...data];
-    if (selected && !members.some(member => member.user_id === selected)) {
+    if (!valid()) return;
+    const next = reset ? data : [...members, ...data];
+    if (selected && !next.some(member => member.user_id === selected)) {
       const member = checked(await client.from('ht_members').select('user_id,email,suspended,created_at')
         .eq('user_id', selected).maybeSingle());
-      if (member) members.unshift(member);
+      if (member) next.unshift(member);
     }
-    if (!current()) return;
+    const ids = (reset ? next : data).map(member => member.user_id);
+    const expiries = ids.length ? await client.rpc('ht_member_premium_status', { member_ids: ids }) : { data: [] };
+    if (!valid()) return;
+    const access = new Map((expiries.data || []).map(row => [row.user_id, row.premium_until]));
+    for (const member of next) {
+      if (access.has(member.user_id)) member.premiumUntil = access.get(member.user_id);
+    }
+    members = next;
     el('membersPanel').hidden = false;
     const list = el('memberList');
     list.replaceChildren();
@@ -154,36 +165,80 @@ export function startSupport(client, user, admin, current) {
       });
       const contact = action('Écrire', () => openComposer(member));
       contact.disabled = member.suspended;
-      const giftControls = node('div', '', 'premium-gift-controls');
-      const giftLabel = node('label', 'Durée du cadeau');
+      const identity = node('div', '', 'member-identity');
+      const badge = node('span', '', 'member-tier');
+      const detail = node('details', '', 'member-access');
+      detail.append(node('summary', 'Gérer le Premium'));
+      const expiry = node('p', '', 'member-expiry');
+      const controls = node('div', '', 'premium-gift-controls');
+      const label = node('label', 'Durée');
       const duration = document.createElement('select');
       duration.setAttribute('aria-label', 'Durée Premium pour ' + member.email);
-      for (let days=1;days<=30;days++) {
-        const option=node('option',days+' jour'+(days===1?'':'s'));
-        option.value=String(days);duration.append(option);
+      for (let days = 1; days <= 30; days++) {
+        const option = node('option', days + (days === 1 ? ' jour' : ' jours'));
+        option.value = String(days);
+        duration.append(option);
       }
-      const monthOption=node('option','1 mois');monthOption.value='month';duration.append(monthOption);
-      duration.value='month';
-      const premium = action('Offrir Premium', async () => {
-        if (!admin || !current() || member.suspended) return;
+      const month = node('option', '1 mois');
+      month.value = 'month';
+      duration.append(month);
+      duration.value = '7';
+      let busy = false;
+
+      function updateAccess() {
+        const days = remainingDays(member.premiumUntil);
+        badge.textContent = member.premiumUntil === undefined ? 'Statut indisponible' : days ? '♛ Premium' : 'Standard';
+        badge.classList.toggle('member-tier-active', days > 0);
+        expiry.textContent = days > 0
+          ? days + (days === 1 ? ' jour restant · jusqu’au ' : ' jours restants · jusqu’au ') + date(member.premiumUntil)
+          : member.premiumUntil === undefined ? 'Statut Premium temporairement indisponible.' : 'Aucun jour Premium restant.';
+        add.disabled = busy || member.suspended;
+        duration.disabled = busy;
+        remove.disabled = busy || !days || duration.value === 'month';
+      }
+
+      async function changeAccess(withdraw) {
+        if (!admin || !current() || busy || (withdraw ? remove.disabled : add.disabled)) return;
         const chosen = duration.value;
-        const label = chosen==='month'?'1 mois':Number(chosen)+' jour'+(chosen==='1'?'':'s');
-        if (!confirm('Offrir '+label+' Premium à '+member.email+' ? La durée s’ajoute à son accès actuel.')) return;
-        premium.disabled = duration.disabled = true;
+        const days = Number(chosen);
+        const label = chosen === 'month' ? '1 mois' : days + (days === 1 ? ' jour' : ' jours');
+        const preview = Math.max(0, remainingDays(member.premiumUntil) - days);
+        const question = withdraw
+          ? 'Retirer ' + label + ' Premium à ' + member.email + ' ? ' + (preview ? 'Il restera environ ' + preview + ' jour(s).' : 'Son accès Premium prendra fin.')
+          : 'Ajouter ' + label + ' Premium à ' + member.email + ' ?';
+        if (!confirm(question)) return;
+        busy = true;
+        updateAccess();
         try {
-          const expiresAt = checked(await client.rpc(chosen==='month'?'ht_offer_premium_month':'ht_offer_premium_days',
-            chosen==='month'?{member_id:member.user_id}:{member_id:member.user_id,duration_days:Number(chosen)}));
-          say('Premium offert à '+member.email+' jusqu’au '+date(expiresAt)+'.');
+          const rpc = withdraw ? 'ht_remove_premium_days' : chosen === 'month' ? 'ht_offer_premium_month' : 'ht_offer_premium_days';
+          const args = { member_id: member.user_id };
+          if (chosen !== 'month') args.duration_days = days;
+          const expiresAt = checked(await client.rpc(rpc, args));
+          if (!current()) return;
+          member.premiumUntil = expiresAt;
+          const latest = members.find(item => item.user_id === member.user_id);
+          if (latest) latest.premiumUntil = expiresAt;
+          const suffix = remainingDays(expiresAt) ? ' jusqu’au ' + date(expiresAt) : ' · accès expiré';
+          say((withdraw ? 'Jours Premium retirés à ' : 'Premium offert à ') + member.email + suffix + '.');
         } catch { problem(); }
-        finally { if(current()) premium.disabled = duration.disabled = member.suspended; }
-      });
-      premium.classList.add('premium-gift');
-      premium.disabled = duration.disabled = member.suspended;
-      giftLabel.append(duration);giftControls.append(giftLabel,premium);
-      buttons.append(contact,suspend,giftControls);
-      row.append(node('strong', member.email, 'account-email'),
-        node('p', (member.suspended ? 'Suspendu' : 'Actif') + ' · Inscription le ' + date(member.created_at)),
-        buttons);
+        finally {
+          busy = false;
+          if (current()) updateAccess();
+        }
+      }
+
+      const add = action('Ajouter des jours', () => changeAccess(false));
+      const remove = action('Retirer des jours', () => changeAccess(true));
+      add.classList.add('premium-gift');
+      remove.classList.add('premium-remove');
+      duration.onchange = updateAccess;
+      label.append(duration);
+      controls.append(label, add, remove);
+      detail.append(expiry, controls);
+      identity.append(node('strong', member.email, 'account-email'), badge);
+      buttons.append(contact, suspend);
+      row.append(identity, node('p', (member.suspended ? 'Suspendu' : 'Actif') + ' · Inscription le ' + date(member.created_at)), buttons, detail);
+      updateAccess();
       if (member.user_id === selected) selectedRow = row;
       list.append(row);
     }
@@ -355,6 +410,7 @@ export function startSupport(client, user, admin, current) {
 
   function clear() {
     ++threadEpoch;
+    ++memberEpoch;
     setBadge(0);
     for (const name of ['threadMessages', 'threads', 'memberList', 'notificationList']) el(name).replaceChildren();
     for (const name of ['requestForm', 'replyForm']) el(name).reset();
