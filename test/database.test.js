@@ -133,7 +133,7 @@ test('les cadeaux Premium et les vidéos confirmées respectent les droits et le
   await db.exec(await readFile(new URL('../supabase/migrations/20261215200243_publicites_acces_premium.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/20261215201304_compteur_premium_prive.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/20261216222149_cadeaux_premium_duree_personnalisee.sql', import.meta.url), 'utf8'));
-  await db.exec(await readFile(new URL('../supabase/migrations/20261217062434_gestion_jours_premium.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/20261217062842_gestion_jours_premium.sql', import.meta.url), 'utf8'));
 
   await login('anon');
   await assert.rejects(query('select public.ht_remove_premium_days($1,7)', [bob]), { code: '42501' });
