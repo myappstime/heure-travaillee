@@ -23,7 +23,7 @@ function session(user) {
 }
 
 function fixture() {
-  const premium = new Map(), coinBalances = new Map(), memberProfiles = new Map();
+  const premium = new Map(), coinBalances = new Map();
   let adsEnabled = false;
   const datasets = new Map(), requests = [], messages = [], notices = [], backups = [];
   const calls = [];
@@ -116,22 +116,6 @@ function fixture() {
       const until = new Date(Math.max(Date.now(),Date.parse(previous?.premium_until)||0) + days * 24 * 60 * 60 * 1000).toISOString();
       premium.set(body.member_id, { premium_until: until, confirmed_videos: previous?.confirmed_videos||0 });
       return respond(until);
-    }
-    if(named==='ht_member_profiles'){
-      if(method==='POST'){
-        if(body.user_id!==actor)return respond({code:'42501'},403);
-        memberProfiles.set(actor,body);
-        return handler.fulfill({status:201,headers});
-      }
-      if(method==='DELETE'){
-        if(field('user_id')!==actor)return respond({code:'42501'},403);
-        memberProfiles.delete(actor);
-        return handler.fulfill({status:204,headers});
-      }
-      let visible=[...memberProfiles.values()].filter(p=>p.user_id===actor||actor===admin.id||p.is_public);
-      if(field('user_id'))visible=visible.filter(p=>p.user_id===field('user_id'));
-      if(field('is_public')==='true')visible=visible.filter(p=>p.is_public);
-      return result(visible);
     }
     if (named === 'ht_members') {
       const members = users.filter(user => field('user_id')?.startsWith('.') || !field('user_id') || user.id === field('user_id'))
@@ -679,9 +663,9 @@ test('seules les notes de la dernière mise à jour sont affichées, même hors 
   await settings(page);
   await page.locator('#releaseNotes > summary').click();
   const history = page.locator('#releaseHistory');
-  const recent = history.locator('details[open] > summary').filter({ hasText: 'Mon profil personnel et accès aux récompenses' });
+  const recent = history.locator('details[open] > summary').filter({ hasText: 'Retrait des profils personnels' });
   assert.equal(await recent.locator('.release-version').textContent(), 'Version 1');
-  assert.ok(await history.getByText(/Les publicités restent désactivées/).isVisible());
+  assert.ok(await history.getByText(/Le panneau personnel/).isVisible());
   assert.equal(await history.locator('.release-entry').count(), 1);
   assert.equal(await history.locator('.release-previous').textContent(), 'Mise à jour précédente · Gestion des membres et TimeCoins');
   assert.equal(await history.getByText(/Le bandeau météo indique la ville/).count(), 0);
@@ -1038,46 +1022,4 @@ test('TimeCoins : espace volontaire, boutique et bascule Premium', {timeout:6000
   assert.ok(Date.parse(backend.premium.get(alice.id).premium_until)>Date.now());
   assert.equal(await page.locator('#accountRole').textContent(),'Premium');
   assert.equal(await page.locator('#timecoinBalance').textContent(),'0');
-});
-
-test('profils personnels : création privée, consultation administrateur, annuaire public et effacement', {timeout:60000}, async t=>{
-  const {device,url}=await start(t);
-  const own=await device('iPhone 13'), other=await device('Pixel 7'), administrator=await device('Desktop Chrome');
-  await own.goto(url);await login(own,alice);
-  await own.locator('#profileHeader').click();
-  await own.locator('#profile_display_name').fill('Alice Démo');
-  await own.locator('#profile_bio').fill('Présentation privée');
-  await own.locator('#profile_instagram').fill('@alice-demo');
-  assert.equal(await own.locator('#profile_public').isChecked(),false);
-  await own.locator('#profileSave').click();
-  await own.locator('#profileStatus').getByText('Profil enregistré.').waitFor();
-  await other.goto(url);await login(other,bob);await other.locator('#profileHeader').click();
-  await other.locator('#profileAccount details > summary').click();
-  await other.locator('#profileDirectoryRefresh').click();
-  await other.locator('#profileDirectoryStatus').getByText('Aucun profil public.').waitFor();
-  await administrator.goto(url);await login(administrator,admin);
-  await settings(administrator);
-  await administrator.locator('#adminMembersShortcut').click();
-  await administrator.locator('#memberList article').filter({hasText:alice.email}).getByRole('button',{name:'Voir le profil'}).click();
-  const dialog=administrator.locator('#memberProfileDialog');
-  await dialog.getByText('Alice Démo',{exact:true}).waitFor();
-  assert.ok(await dialog.getByText('Profil privé',{exact:true}).isVisible());
-  assert.ok(await dialog.getByText('@alice-demo',{exact:true}).isVisible());
-  await dialog.getByRole('button',{name:'Fermer'}).click();
-  await own.locator('#profile_public').check();
-  await own.locator('#profileSave').click();
-  await own.locator('#profileStatus').getByText('Profil enregistré.').waitFor();
-  await other.locator('#profileDirectoryRefresh').click();
-  await other.locator('#profileDirectoryList').getByRole('button',{name:'Alice Démo'}).click();
-  const publicDialog=other.locator('#memberProfileDialog');
-  await publicDialog.getByText('@alice-demo',{exact:true}).waitFor();
-  assert.equal(await publicDialog.getByText(alice.email,{exact:true}).count(),0);
-  await publicDialog.getByRole('button',{name:'Fermer'}).click();
-  await own.locator('#profileDelete').click();
-  await own.locator('#profileStatus').getByText('Profil effacé.').waitFor();
-  await other.locator('#profileDirectoryRefresh').click();
-  await other.locator('#profileDirectoryStatus').getByText('Aucun profil public.').waitFor();
-  await own.locator('#rewardsHeader').click();
-  await own.locator('#timecoinPanel').waitFor();
-  assert.equal(await own.locator('#timecoinWatch').isDisabled(),true);
 });

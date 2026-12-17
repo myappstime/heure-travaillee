@@ -3,7 +3,6 @@ import { SUPABASE_KEY, SUPABASE_URL } from './supabase-public.js';
 import { readCache } from './work-data.js';
 import { startSync } from './sync.js';
 import { startSupport } from './support.js';
-import { startProfiles } from './profiles.js';
 import { openGuest } from './guest.js';
 
 const el = id => document.getElementById(id);
@@ -91,7 +90,7 @@ const modes = {
 };
 
 let mode = 'login', active, identity, loginNotice, entering, generation = 0, logoutInProgress = false;
-let emailAction, admin, support, profiles, checkingAccess, guestMode = false, guestTransition = false;
+let emailAction, admin, support, checkingAccess, guestMode = false, guestTransition = false;
 const notify = message => { el('authNotice').textContent = message; };
 
 function authMode(next, message = '') {
@@ -151,9 +150,6 @@ function hideWork() {
   el('premiumAccount').hidden = true;
   el('premiumStatus').textContent = '';
   clearTimecoins();
-  profiles?.clear();
-  profiles=undefined;
-  el('personalShortcuts').hidden=true;
   support?.clear();
   support = undefined;
   admin = false;
@@ -172,10 +168,8 @@ function accountControls(visitor) {
   el('syncNow').hidden = visitor;
   el('accountBackups').hidden = visitor;
   el('premiumAccount').hidden = visitor;
+  el('rewardsHeader').hidden = visitor || admin;
   el('timecoinShortcut').hidden = visitor || admin;
-  el('personalShortcuts').hidden=visitor;
-  el('rewardsHeader').hidden=visitor||admin;
-  el('profileAccount').hidden=visitor;
   el('signOut').textContent = visitor ? 'Retour à l’espace membre' : 'Se déconnecter';
 }
 
@@ -286,15 +280,10 @@ el('timecoinShortcut').onclick=()=>{
   if(!el('timecoinPanel').hidden){loadTimecoins();el('timecoinPanel').scrollIntoView({block:'start'});}
 };
 el('timecoinRefresh').onclick=loadTimecoins;
-el('profileHeader').onclick=()=>{
-  if(!active?.current())return;
-  work.tab('settings');el('settingsAccount').open=true;el('profileAccount').open=true;
-  el('profileAccount').scrollIntoView({block:'start',behavior:'smooth'});
-};
 el('rewardsHeader').onclick=()=>{
   if(!active?.current()||active.admin)return;
   work.tab('settings');el('settingsAccount').open=true;el('premiumAccount').open=true;
-  el('timecoinPanel').hidden=false;loadTimecoins();el('timecoinPanel').scrollIntoView({block:'start',behavior:'smooth'});
+  el('timecoinPanel').hidden=false;loadTimecoins();el('timecoinPanel').scrollIntoView({block:'start'});
 };
 
 async function refreshPremium() {
@@ -373,7 +362,6 @@ async function setup(session) {
     active.admin = admin;
     work.setAdmin(admin);
     support = startSupport(client, user, admin, current);
-    profiles = startProfiles(client,user,current);
     accountControls(false);
     el('accountEmail').textContent = user.email;
     el('workApp').hidden = false;

@@ -3,11 +3,9 @@
   "history": [
     {
       "version": "1",
-      "title": "Mon profil personnel et accès aux récompenses",
+      "title": "Retrait des profils personnels",
       "details": [
-        "Chaque membre peut renseigner son nom, son pseudonyme, sa photo, sa présentation et ses réseaux sociaux.",
-        "Les profils privés sont masqués aux autres membres ; l’administration autorisée peut les consulter. Un annuaire affiche les profils publics.",
-        "Un accès direct aux récompenses TimeCoins apparaît sous l’en-tête. Les publicités restent désactivées en attendant la régie récompensée."
+        "Le panneau personnel et l’annuaire ont été retirés. Les récompenses TimeCoins restent accessibles."
       ]
     },
     {
@@ -196,5 +194,5 @@
       ]
     }
   ],
-  "build": "timepilot-20261217-profils"
+  "build": "timepilot-20261217-sans-profils"
 }
