@@ -3,6 +3,15 @@
   "history": [
     {
       "version": "1",
+      "title": "Mon profil personnel et accès aux récompenses",
+      "details": [
+        "Chaque membre peut renseigner son nom, son pseudonyme, sa photo, sa présentation et ses réseaux sociaux.",
+        "Les profils privés sont masqués aux autres membres ; l’administration autorisée peut les consulter. Un annuaire affiche les profils publics.",
+        "Un accès direct aux récompenses TimeCoins apparaît sous l’en-tête. Les publicités restent désactivées en attendant la régie récompensée."
+      ]
+    },
+    {
+      "version": "1",
       "title": "Gestion des membres et TimeCoins",
       "details": [
         "Nouvelles cartes des membres : avatar, couronne Premium, jours restants et filtres.",
@@ -187,5 +196,5 @@
       ]
     }
   ],
-  "build": "timepilot-20261217-timecoins"
+  "build": "timepilot-20261217-profils"
 }

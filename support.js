@@ -1,3 +1,4 @@
+import {showMemberProfile,closeProfileCard} from './profiles.js';
 const el = id => document.getElementById(id);
 const categories = { request: 'Demande', bug: 'Bug', suggestion: 'Suggestion', message: 'Message privé' };
 const states = { pending: 'Nouvelle', in_progress: 'En cours', resolved: 'Résolue', closed: 'Fermée' };
@@ -262,7 +263,8 @@ export function startSupport(client, user, admin, current) {
       const person=node('div','','member-person');
       person.append(node('strong',username),node('small',member.email,'account-email'));
       identity.append(avatar,person,badge);
-      buttons.append(contact, suspend);
+      const viewProfile=action('Voir le profil',()=>showMemberProfile(client,member,()=>admin&&current()));
+      buttons.append(viewProfile,contact, suspend);
       row.append(identity,expiry,node('p', (member.suspended ? 'Suspendu' : 'Actif') + ' · Inscription le ' + date(member.created_at)), detail,buttons);
       updateAccess();
       if (member.user_id === selected) selectedRow = row;
@@ -437,6 +439,7 @@ export function startSupport(client, user, admin, current) {
   };
 
   function clear() {
+    closeProfileCard();
     ++threadEpoch;
     ++memberEpoch;
     members=[];
