@@ -351,7 +351,7 @@ test('l’admin ajoute ou retire des jours Premium, le profil du membre suit son
 
   await member.reload();
   await settings(member);
-  await member.locator('#premiumAccount summary').click();
+  await member.locator('#premiumAccount > summary').click();
   await member.locator('#premiumStatus').getByText(/Premium actif jusqu’au/).waitFor();
   assert.equal(await member.locator('#premiumProgress').isVisible(), false);
   assert.ok(await member.locator('#accountPremiumCrown').isVisible());
