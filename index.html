@@ -300,9 +300,22 @@ body.files-view nav button[data-tab=today],body.files-view nav button[data-tab=p
 body.dark #home .home-spaces .settings-icon{color:#9bc5ff}
 #home .home-spaces .settings-chevron{display:none}
 .home-tools-heading{font-size:15px;margin:8px 0 0}
-#memberList article{border:1px solid var(--settings-edge);background:var(--settings-card);border-radius:14px;padding:12px;margin:10px 0}
+#memberList article{border:1px solid var(--settings-edge);background:var(--settings-card);border-radius:18px;padding:15px;margin:10px 0}
+#memberList article.member-premium{border-color:#d6ac52}
+#memberList article[hidden]{display:none}
+.member-filters{display:grid;grid-template-columns:1fr minmax(110px,auto);gap:8px;align-items:end}
+.member-filters label{margin:0;min-width:0}
+.member-filters input,.member-filters select{width:100%;margin-top:5px}
+.member-avatar{width:46px;height:46px;flex-shrink:0;display:grid;place-items:center;border-radius:50%;font-weight:800;font-size:17px;color:#fff;background:#173f70}
+.member-premium .member-avatar{background:#a47621}
+.member-person{flex:1;min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
+.member-person strong{font-size:16px}
+.member-person small{font-size:12px;color:var(--muted)}
+.member-count{color:var(--muted);font-size:13px;margin:8px 0}
+.member-expiry{font-weight:700}
+@media(max-width:420px){.member-filters{grid-template-columns:1fr}.member-identity .member-tier{margin-left:54px}.member-person strong{font-size:14px}}
 #memberList article p{margin:8px 0;font-size:13px;color:var(--muted)}
-.member-identity{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.member-identity{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .member-tier,.account-crown{display:inline-flex;align-items:center;border-radius:20px;padding:3px 8px;font-size:12px;font-weight:700;background:#e4eefb;color:#194476}
 .member-tier-active,.account-crown{background:#ffedbb;color:#785208}
 body.dark .member-tier-active,body.dark .account-crown{background:#493b14;color:#ffe292}
@@ -318,6 +331,26 @@ body.dark .member-tier-active,body.dark .account-crown{background:#493b14;color:
 #support .premium-gift-controls .premium-gift{background:#165cae;color:#fff;border-color:#165cae}
 #support .premium-gift-controls .premium-remove{border-color:#b52f3b;color:#a21c2b}
 body.dark #support .premium-gift-controls .premium-remove{color:#ffabb2}
+#timecoinShortcut{background:#173f70;color:#fff;border:1px solid #173f70;margin-top:8px}
+#timecoinPanel{margin-top:12px;border:1px solid var(--settings-edge);border-radius:18px;overflow:hidden;padding:0;background:var(--settings-card)}
+#timecoinPanel .coins-head{background:#173f70;color:#fff;padding:18px;display:grid;gap:9px}
+#timecoinPanel .coins-head h3{margin:0;color:#fff}
+#timecoinPanel .coins-balance{display:flex;align-items:center;gap:10px;font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}
+#timecoinPanel .coins-symbol{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:50%;border:2px solid #e8ad41;background:#f8d477;color:#71501a;font-weight:900;font-size:19px}
+#timecoinPanel .coins-body{padding:15px;display:grid;gap:12px}
+#timecoinPanel .coins-body h4,#timecoinPanel .coins-body p{margin:0}
+#timecoinSteps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 6px}
+.coin-step{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0;text-align:center;padding:4px 0;font-size:12px}
+.coin-step .coins-symbol{width:34px;height:34px;font-size:16px;opacity:.65}
+.coin-step.done .coins-symbol{background:#d7efd9;color:#226344;border-color:#62946c;opacity:1}
+.coin-step.next .coins-symbol{outline:2px solid #4f8cd7;outline-offset:3px;opacity:1}
+#timecoinPanel progress{display:block;width:100%;height:13px;accent-color:#c49c38}
+.coin-offer{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;padding:12px;border:1px solid var(--settings-edge);border-radius:12px;margin-top:8px}
+.coin-offer strong,.coin-offer small{display:block}
+.coin-offer button{margin:0;font-size:12px;padding:10px}
+#timecoinHistory{list-style:none;padding:0;margin:6px 0;font-size:13px}
+#timecoinHistory li{padding:7px 0;border-bottom:1px solid var(--settings-edge)}
+#timecoinAvailability{font-size:13px;color:var(--muted)}
 </style>
 <main id="accountGate"><header class="auth-brand"><img src="app-icon.svg" alt="" width="50" height="50"><h1>TimePilot</h1></header>
 <div class="panel auth-panel">
@@ -352,6 +385,23 @@ body.dark #support .premium-gift-controls .premium-remove{color:#ffabb2}
 <details id="premiumAccount" class="account-block" hidden>
   <summary>Offre Premium</summary>
   <p id="premiumStatus" role="status"></p><p id="profilePremiumDays"></p><div id="paypalOffers"><div class="premium-offer-intro"><svg class="settings-icon" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m3 6 4.5 4L12 4l4.5 6L21 6l-2 12H5L3 6Z"/><path d="M6 21h12"/></svg><h3>Passez Premium</h3><p>Toute l’application est sans publicité. Premium donne accès à des outils exclusifs.</p><ul><li>Statistiques détaillées</li><li>Export PDF et CSV (Excel)</li><li>Personnalisation avancée</li><li>Historique complet</li><li>Outils exclusifs</li></ul><button id="premiumOffersButton" type="button">Voir les offres Premium</button></div><h3 id="premiumOfferPlans">Abonnements Premium</h3><div class="grid"><div class="panel"><h4>Mensuel</h4><strong>2,99 € / mois</strong><p>Facturation mensuelle récurrente prévue.</p><button type="button" disabled>PayPal — bientôt disponible</button></div><div class="panel"><h4>Annuel</h4><strong>30 € / an</strong><p>Facturation annuelle récurrente prévue. Économie de 5,88 € par rapport à 12 mensualités.</p><button type="button" disabled>PayPal — bientôt disponible</button></div></div><p>Résiliation du renouvellement prévue depuis PayPal. Aucun paiement ni abonnement possible actuellement.</p></div>
+  <button type="button" id="timecoinShortcut" hidden>🎁 Récompenses TimeCoins</button>
+  <section id="timecoinPanel" aria-label="Récompenses TimeCoins" hidden>
+    <div class="coins-head"><h3>🎁 Récompenses</h3><span>Mes TimeCoins</span><div class="coins-balance"><span class="coins-symbol" aria-hidden="true">T</span><span id="timecoinBalance">—</span></div></div>
+    <div class="coins-body">
+      <h4>Regarder des publicités et gagner des points</h4>
+      <p id="timecoinProgress">0 / 8 aujourd’hui</p><div id="timecoinSteps" aria-label="Progression quotidienne"></div>
+      <button id="timecoinWatch" type="button" disabled>Publicités récompensées bientôt disponibles</button>
+      <p id="timecoinAvailability">Les TimeCoins seront crédités uniquement après validation d’une publicité récompensée.</p>
+      <button id="timecoinRefresh" type="button" class="alt">Actualiser mes points</button>
+      <p id="timecoinStatus" role="status"></p>
+      <h4>Boutique Premium</h4>
+      <progress id="timecoinGoal" max="5000" value="0" aria-label="Objectif pour 30 jours Premium"></progress>
+      <p id="timecoinGoalLabel">Objectif : 5 000 points pour 30 jours Premium.</p>
+      <div id="timecoinOffers"></div>
+      <details><summary>Historique de mes TimeCoins</summary><ul id="timecoinHistory"></ul></details>
+    </div>
+  </section>
   <button type="button" id="managePremium" class="alt" hidden>Gérer les offres des membres</button>
 </details>
 <details class="account-block" id="birthdayAccount">
@@ -404,7 +454,7 @@ body.dark #support .premium-gift-controls .premium-remove{color:#ffabb2}
 <button type="submit">Envoyer</button>
 <button type="button" id="cancelRequest" class="alt">Annuler</button>
 </form></div>
-<div id="membersPanel" class="panel" hidden><h3>Gestion des membres</h3><div id="memberList"></div><button id="memberMore" class="alt" type="button" hidden>Afficher plus de membres</button></div>
+<div id="membersPanel" class="panel" hidden><h3>Gestion des membres</h3><div class="member-filters"><label>Rechercher un membre<input id="memberSearch" type="search" placeholder="Nom d’utilisateur ou e-mail"></label><label>Statut<select id="memberFilter"><option value="all">Tous les membres</option><option value="premium">Premium</option><option value="standard">Standard</option><option value="suspended">Suspendus</option></select></label></div><p id="memberCount" class="member-count" role="status"></p><div id="memberList"></div><button id="memberMore" class="alt" type="button" hidden>Afficher plus de membres</button></div>
 <div id="threadsPanel" class="panel"><h3>Conversations</h3><div id="threads"></div><button id="threadMore" class="alt" type="button" hidden>Afficher plus de conversations</button></div>
 <div id="threadPanel" class="panel" hidden>
 <h3 id="threadTitle" class="thread-title"></h3><p id="threadInfo"></p>

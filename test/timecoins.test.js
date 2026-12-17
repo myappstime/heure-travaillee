@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { readFile,readdir } from 'node:fs/promises';
+import { test } from 'node:test';
+import { PGlite } from '@electric-sql/pglite';
+const admin='11111111-0000-4000-8000-000000000001';
+const alice='11111111-0000-4000-8000-000000000002';
+const bob='11111111-0000-4000-8000-000000000003';
+const exchange='33333333-0000-4000-8000-000000000001';
+test('TimeCoins : autorisations, progression quotidienne, doublons et échange atomique',async t=>{
+  const db=await PGlite.create(); t.after(()=>db.close());
+  const q=async(sql,params)=>(await db.query(sql,params)).rows[0];
+  const login=async(role,user='')=>{
+    await db.exec('reset role');
+    await q("select set_config('request.jwt.claim.sub',$1,false)",[user]);
+    await db.exec('set role '+role);
+  };
+  await db.exec(await readFile(new URL('./database-fixture.sql',import.meta.url),'utf8'));
+  await q("insert into auth.users(id,email,email_confirmed_at) values ($1,'tm--13@msn.com',now()),($2,'alice@example.com',now()),($3,'bob@example.com',now())",[admin,alice,bob]);
+  await q('insert into public.ht_admin(user_id) values($1)',[admin]);
+  await db.exec('create role service_role bypassrls');
+  const dir=new URL('../supabase/migrations/',import.meta.url);
+  for(const name of (await readdir(dir)).filter(n=>n.endsWith('.sql')).sort())await db.exec(await readFile(new URL(name,dir),'utf8'));
+  const credit=async(member,id)=>(await q('select public.ht_credit_timecoin($1,$2) as ok',[member,id])).ok;
+  const status=async()=>(await q('select public.ht_timecoin_status() as data')).data;
+  const redeem=async(days,id)=>(await q('select public.ht_redeem_timecoin($1,$2) as expiry',[days,id])).expiry;
+  await login('anon');
+  await assert.rejects(status(),{code:'42501'});
+  await login('authenticated',alice);
+  assert.equal((await status()).enabled,false);
+  assert.equal((await status()).balance,0);
+  await assert.rejects(credit(alice,'fake'),{code:'42501'});
+  await assert.rejects(q('select ht_private.credit_timecoin($1,$2)',[alice,'fake']),{code:'42501'});
+  await assert.rejects(q('update ht_private.timecoin_wallets set balance=5000'),{code:'42501'});
+  await assert.rejects(redeem(1,exchange),{code:'22023'});
+  await login('service_role');
+  assert.equal(await credit(alice,'disabled'),false);
+  await db.exec('reset role');
+  await db.exec('update ht_private.timecoin_config set enabled=true');
+  await login('service_role');
+  assert.equal(await credit(admin,'admin'),false);
+  for(let day=0;day<20;day++){
+    for(let i=0;i<8;i++)assert.equal(await credit(alice,'verified-'+day+'-'+i),true);
+    assert.equal(await credit(alice,'too-many-'+day),false);
+    assert.equal(await credit(bob,'verified-'+day+'-0'),false);
+    await login('authenticated',alice);
+    const state=await status();
+    assert.equal(state.balance,(day+1)*250);
+    assert.equal(state.progress,8);
+    await login('authenticated',bob);
+    assert.equal((await status()).balance,0);
+    if(day<19){await db.exec('reset role');await db.exec("update ht_private.timecoin_ledger set reward_day=reward_day-1 where delta>0");}
+    await login('service_role');
+  }
+  await login('authenticated',alice);
+  assert.equal((await status()).balance,5000);
+  const expiry=await redeem(30,exchange);
+  assert.ok(+expiry>Date.now()+29*86400000);
+  assert.deepEqual(await redeem(30,exchange),expiry);
+  assert.equal((await status()).balance,0);
+  assert.equal((await status()).premium,true);
+  assert.equal((await status()).history[0].delta,-5000);
+  await assert.rejects(redeem(1,'33333333-0000-4000-8000-000000000002'),{code:'22023'});
+  await login('service_role');
+  assert.equal(await credit(alice,'premium-blocked'),false);
+  await login('authenticated',admin);
+  await assert.rejects(status(),{code:'42501'});
+});

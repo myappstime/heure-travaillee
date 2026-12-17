@@ -122,6 +122,23 @@ export function startSupport(client, user, admin, current) {
     el('threadMore').hidden = data.length < PAGE;
   }
 
+  function filterMembers() {
+    const search=el('memberSearch').value.trim().toLocaleLowerCase('fr-FR');
+    const status=el('memberFilter').value;
+    let shown=0;
+    for (const row of el('memberList').querySelectorAll('article')) {
+      const match = (!search || row.dataset.email.includes(search))
+        && (status === 'all' || (status === 'suspended' ? row.dataset.suspended==='true' :
+          row.dataset.tier===status && row.dataset.suspended!=='true'));
+      row.hidden=!match;
+      if(match) shown++;
+    }
+    el('memberCount').textContent=shown+' / '+members.length+' membre(s) affiché(s)'
+      +(el('memberMore').hidden?'':' · Charger plus pour élargir les résultats');
+  }
+  el('memberSearch').oninput=filterMembers;
+  el('memberFilter').onchange=filterMembers;
+
   async function listMembers(reset, selected) {
     if (!admin) return;
     const epoch = ++memberEpoch;
@@ -152,6 +169,8 @@ export function startSupport(client, user, admin, current) {
     if (!members.length) list.append(node('p', 'Aucun autre membre.'));
     for (const member of members) {
       const row = node('article', '');
+      row.dataset.email=member.email.toLocaleLowerCase('fr-FR');
+      row.dataset.suspended=String(member.suspended);
       const buttons = node('div', '', 'member-actions');
       const suspend = action(member.suspended ? 'Réactiver' : 'Suspendre', async () => {
         if (!confirm((member.suspended ? 'Réactiver ' : 'Suspendre ') + member.email + ' ?')) return;
@@ -189,6 +208,8 @@ export function startSupport(client, user, admin, current) {
         const days = remainingDays(member.premiumUntil);
         badge.textContent = member.premiumUntil === undefined ? 'Statut indisponible' : days ? '♛ Premium' : 'Standard';
         badge.classList.toggle('member-tier-active', days > 0);
+        row.classList.toggle('member-premium', days > 0);
+        row.dataset.tier=member.premiumUntil===undefined?'unknown':days?'premium':'standard';
         expiry.textContent = days > 0
           ? days + (days === 1 ? ' jour restant · jusqu’au ' : ' jours restants · jusqu’au ') + date(member.premiumUntil)
           : member.premiumUntil === undefined ? 'Statut Premium temporairement indisponible.' : 'Aucun jour Premium restant.';
@@ -223,7 +244,7 @@ export function startSupport(client, user, admin, current) {
         } catch { problem(); }
         finally {
           busy = false;
-          if (current()) updateAccess();
+          if (current()) { updateAccess(); filterMembers(); }
         }
       }
 
@@ -234,16 +255,23 @@ export function startSupport(client, user, admin, current) {
       duration.onchange = updateAccess;
       label.append(duration);
       controls.append(label, add, remove);
-      detail.append(expiry, controls);
-      identity.append(node('strong', member.email, 'account-email'), badge);
+      detail.append(controls);
+      const username=member.email.split('@')[0] || 'Membre';
+      const avatar=node('span',username.slice(0,2).toLocaleUpperCase('fr-FR'),'member-avatar');
+      avatar.setAttribute('aria-hidden','true');
+      const person=node('div','','member-person');
+      person.append(node('strong',username),node('small',member.email,'account-email'));
+      identity.append(avatar,person,badge);
       buttons.append(contact, suspend);
-      row.append(identity, node('p', (member.suspended ? 'Suspendu' : 'Actif') + ' · Inscription le ' + date(member.created_at)), buttons, detail);
+      row.append(identity,expiry,node('p', (member.suspended ? 'Suspendu' : 'Actif') + ' · Inscription le ' + date(member.created_at)), detail,buttons);
       updateAccess();
       if (member.user_id === selected) selectedRow = row;
       list.append(row);
     }
-    selectedRow?.scrollIntoView({ block: 'center' });
     el('memberMore').hidden = data.length < PAGE;
+    if(selectedRow){el('memberSearch').value='';el('memberFilter').value='all';}
+    filterMembers();
+    selectedRow?.scrollIntoView({ block: 'center' });
   }
 
   async function listMessages(id, epoch, reset) {
@@ -411,6 +439,10 @@ export function startSupport(client, user, admin, current) {
   function clear() {
     ++threadEpoch;
     ++memberEpoch;
+    members=[];
+    el('memberSearch').value='';
+    el('memberFilter').value='all';
+    el('memberCount').textContent='';
     setBadge(0);
     for (const name of ['threadMessages', 'threads', 'memberList', 'notificationList']) el(name).replaceChildren();
     for (const name of ['requestForm', 'replyForm']) el(name).reset();

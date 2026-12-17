@@ -149,6 +149,7 @@ function hideWork() {
   el('paypalOffers').hidden = false;
   el('premiumAccount').hidden = true;
   el('premiumStatus').textContent = '';
+  clearTimecoins();
   support?.clear();
   support = undefined;
   admin = false;
@@ -167,8 +168,117 @@ function accountControls(visitor) {
   el('syncNow').hidden = visitor;
   el('accountBackups').hidden = visitor;
   el('premiumAccount').hidden = visitor;
+  el('timecoinShortcut').hidden = visitor || admin;
   el('signOut').textContent = visitor ? 'Retour à l’espace membre' : 'Se déconnecter';
 }
+
+const coinSteps=[10,15,20,25,30,40,50,60];
+const coinOffers=[{days:1,cost:250},{days:7,cost:1250},{days:15,cost:2600},{days:30,cost:5000}];
+const coinNumber = number => Number(number).toLocaleString('fr-FR');
+let coinState, coinBusy=false, coinRequest=0, coinPending;
+const coinNode=(tag,content,cls)=>{
+  const item=document.createElement(tag);
+  item.textContent=content;
+  if(cls) item.className=cls;
+  return item;
+};
+function clearTimecoins(){
+  ++coinRequest;
+  coinState=null; coinBusy=false;coinPending=null;
+  el('timecoinShortcut').hidden=true;
+  el('timecoinPanel').hidden=true;
+  el('timecoinStatus').textContent='';
+  el('timecoinBalance').textContent='—';
+  for(const id of ['timecoinSteps','timecoinOffers','timecoinHistory'])el(id).replaceChildren();
+}
+function renderTimecoins(){
+  const data=coinState;
+  const balance=Number(data?.balance||0);
+  const completed=Number(data?.progress||0);
+  el('timecoinBalance').textContent=data?coinNumber(balance):'—';
+  el('timecoinProgress').textContent=completed+' / 8 aujourd’hui · remise à zéro à minuit (heure de Paris)';
+  el('timecoinSteps').replaceChildren(...(data?.steps||coinSteps).map((reward,index)=>{
+    const step=coinNode('div','','coin-step'+(index<completed?' done':index===completed?' next':''));
+    step.append(coinNode('span',index<completed?'✓':'T','coins-symbol'),
+      coinNode('strong','+'+reward+' pts'));
+    step.setAttribute('aria-label','Étape '+(index+1)+', '+reward+' points'+(index<completed?', terminée':''));
+    return step;
+  }));
+  el('timecoinWatch').disabled=true; // No provider SDK or authenticated callback is configured yet.
+  el('timecoinWatch').textContent=data?.premium?'Vous bénéficiez déjà de Premium':'Publicités récompensées bientôt disponibles';
+  el('timecoinAvailability').textContent=data?.premium
+    ? 'Seuls les comptes Standard gagnent des points. Vos TimeCoins restent utilisables.'
+    : 'Les gains seront disponibles après activation de la régie publicitaire. Aucune publicité obligatoire.';
+  const offers=data?.offers||coinOffers;
+  const goal=offers.find(item=>item.days===30)?.cost||5000;
+  el('timecoinGoal').max=goal;
+  el('timecoinGoal').value=Math.min(balance,goal);
+  el('timecoinGoalLabel').textContent=coinNumber(balance)+' / '+coinNumber(goal)+' points pour 30 jours Premium';
+  el('timecoinOffers').replaceChildren(...offers.map(offer=>{
+    const row=coinNode('div','','coin-offer');
+    const info=coinNode('div','');
+    info.append(coinNode('strong','Premium · '+offer.days+' jour'+(offer.days===1?'':'s')),
+      coinNode('small',coinNumber(offer.cost)+' TimeCoins · sans renouvellement payant'));
+    const button=coinNode('button','Échanger');
+    button.type='button';
+    button.disabled=coinBusy||!data||balance<offer.cost;
+    button.setAttribute('aria-label','Échanger '+offer.cost+' TimeCoins contre '+offer.days+' jours Premium');
+    button.onclick=()=>redeemTimecoins(offer);
+    row.append(info,button);
+    return row;
+  }));
+  el('timecoinRefresh').disabled=coinBusy;
+  el('timecoinHistory').replaceChildren(...(data?.history?.length?data.history.map(event=>
+    coinNode('li',(event.delta>0?'+':'')+coinNumber(event.delta)+' pts · '+new Date(event.created_at).toLocaleString('fr-FR')))
+    : [coinNode('li','Aucun échange ni gain enregistré.')]));
+}
+async function loadTimecoins(){
+  const account=active;
+  if(!account||account.admin||!account.current()||coinBusy)return;
+  const request=++coinRequest;
+  coinBusy=true;
+  renderTimecoins();
+  el('timecoinStatus').textContent='Chargement des TimeCoins…';
+  try{
+    const {data,error}=await client.rpc('ht_timecoin_status');
+    if(error||!data)throw error||Error('Réponse vide');
+    if(account!==active||!account.current()||request!==coinRequest)return;
+    coinState=data;
+    el('timecoinStatus').textContent='';
+  }catch{
+    if(account===active&&request===coinRequest){coinState=null;el('timecoinStatus').textContent='Les TimeCoins sont temporairement indisponibles. Réessayez.';}
+  }finally{
+    if(account===active&&request===coinRequest){coinBusy=false;renderTimecoins();}
+  }
+}
+async function redeemTimecoins(offer){
+  const account=active;
+  if(!account||account.admin||!account.current()||coinBusy||!coinState||coinState.balance<offer.cost)return;
+  if(!confirm('Échanger '+coinNumber(offer.cost)+' TimeCoins contre '+offer.days+' jour(s) Premium ? Aucun paiement ne sera demandé.'))return;
+  if(coinPending?.days!==offer.days)coinPending={days:offer.days,id:crypto.randomUUID()};
+  const request=++coinRequest;
+  coinBusy=true; renderTimecoins();
+  let redeemed=false;
+  try{
+    const {error}=await client.rpc('ht_redeem_timecoin',{duration_days:offer.days,exchange_id:coinPending.id});
+    if(error)throw error;
+    if(account!==active||!account.current()||request!==coinRequest)return;
+    coinPending=null;
+    redeemed=true;
+    await refreshPremium();
+  } catch {
+    if(account===active&&request===coinRequest)el('timecoinStatus').textContent='Échange non confirmé. Actualisez le solde avant de réessayer.';
+  } finally {
+    if(account===active&&request===coinRequest){coinBusy=false;await loadTimecoins();
+      if(account===active&&account.current())el('timecoinStatus').textContent=redeemed?'Échange confirmé : '+offer.days+' jour(s) Premium ajouté(s).':'Échange non confirmé. Vérifiez le solde avant de réessayer.';}
+  }
+}
+el('timecoinShortcut').onclick=()=>{
+  if(!active||active.admin||!active.current())return;
+  el('timecoinPanel').hidden=!el('timecoinPanel').hidden;
+  if(!el('timecoinPanel').hidden){loadTimecoins();el('timecoinPanel').scrollIntoView({block:'start'});}
+};
+el('timecoinRefresh').onclick=loadTimecoins;
 
 async function refreshPremium() {
   const account = active;

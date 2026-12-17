@@ -3,6 +3,15 @@
   "history": [
     {
       "version": "1",
+      "title": "Gestion des membres et TimeCoins",
+      "details": [
+        "Nouvelles cartes des membres : avatar, couronne Premium, jours restants et filtres.",
+        "Nouvelle boutique TimeCoins : progression quotidienne et échange contre 1, 7, 15 ou 30 jours Premium.",
+        "Les publicités récompensées restent désactivées en attendant la configuration de la régie Web. Aucun point fictif ni publicité forcée."
+      ]
+    },
+    {
+      "version": "1",
       "title": "TimePilot sans publicité pour tous",
       "details": [
         "Mes espaces réorganisés et couronne Premium sur le profil. L’administration peut ajouter ou retirer des jours Premium.",
@@ -178,5 +187,5 @@
       ]
     }
   ],
-  "build": "timepilot-20261217-premium"
+  "build": "timepilot-20261217-timecoins"
 }

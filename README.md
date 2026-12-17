@@ -36,3 +36,9 @@ Les prochaines versions validées sur main sont synchronisées vers le dossier `
 ## Numérotation des versions
 
 La version publique reste **1** tant que le propriétaire de TimePilot ne valide pas explicitement un changement de numéro. Pour chaque livraison technique, modifier uniquement le champ `build` de `version.json`, la constante `BUILD` de `work.js` et le nom du cache de `sw.js` avec le même identifiant interne unique. Les améliorations continuent à être détectées à version publique identique. Ne jamais modifier les clés de stockage ni supprimer les données des utilisateurs durant le déploiement.
+
+## Récompenses TimeCoins
+
+Les utilisateurs Standard peuvent ouvrir la boutique depuis Mon compte → Offre Premium → Récompenses TimeCoins. Le solde est conservé côté serveur ; les offres sont 250 / 1 jour, 1 250 / 7 jours, 2 600 / 15 jours et 5 000 / 30 jours. Les gains quotidiens sont 10, 15, 20, 25, 30, 40, 50, 60 points, au maximum 250 par jour (Europe/Paris).
+
+Le réseau publicitaire est **désactivé** par défaut. Ne pas réactiver les anciennes annonces HilltopAds ni accorder des points après un événement JavaScript du navigateur. Les annonces AdSense ordinaires ne sont pas un mécanisme de récompense ; l'Offerwall AdSense donne accès à du contenu mais ne gère pas le portefeuille. Pour activer les TimeCoins, intégrer un bloc Web récompensé Google Ad Manager, obtenir sa documentation de validation serveur, vérifier l'association de la session au membre et l'unicité de chaque transaction, puis appeler `ht_credit_timecoin` exclusivement depuis un serveur authentifié (service_role). Ne jamais exposer la clé service_role. Tant que ce flux n'a pas été vérifié en environnement de test, conserver le bouton publicitaire désactivé et `ht_private.timecoin_config.enabled=false`. L'échange de points déjà obtenus peut rester disponible même si la publicité est en pause.

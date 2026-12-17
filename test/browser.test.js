@@ -23,7 +23,7 @@ function session(user) {
 }
 
 function fixture() {
-  const premium = new Map();
+  const premium = new Map(), coinBalances = new Map();
   let adsEnabled = false;
   const datasets = new Map(), requests = [], messages = [], notices = [], backups = [];
   const calls = [];
@@ -76,6 +76,22 @@ function fixture() {
         adsEnabled = body.ads_enabled;
       }
       return result([{ ads_enabled: adsEnabled }]);
+    }
+    if (named === 'ht_timecoin_status') {
+      if(actor===admin.id)return respond({code:'42501'},403);
+      return respond({balance:coinBalances.get(actor)??5000,progress:0,steps:[10,15,20,25,30,40,50,60],enabled:false,
+        premium:Date.parse(premium.get(actor)?.premium_until)>Date.now(),
+        offers:[{days:1,cost:250},{days:7,cost:1250},{days:15,cost:2600},{days:30,cost:5000}],history:[]});
+    }
+    if (named === 'ht_redeem_timecoin') {
+      if(actor===admin.id)return respond({code:'42501'},403);
+      const cost={1:250,7:1250,15:2600,30:5000}[body.duration_days];
+      const balance=coinBalances.get(actor)??5000;
+      if(!cost||balance<cost)return respond({code:'22023'},400);
+      coinBalances.set(actor,balance-cost);
+      const until=new Date(Date.now()+body.duration_days*86400000).toISOString();
+      premium.set(actor,{premium_until:until});
+      return respond(until);
     }
     if (named === 'ht_premium') {
       const owner = field('user_id');
@@ -314,6 +330,12 @@ test('l’admin ajoute ou retire des jours Premium, le profil du membre suit son
   assert.ok(await administrator.locator('#settingsPremiumBadge').isVisible());
   await administrator.locator('#adminMembersShortcut').click();
   const memberRow=administrator.locator('#memberList article').filter({ hasText: alice.email });
+  await memberRow.waitFor();
+  await administrator.locator('#memberSearch').fill('aucun-membre');
+  assert.equal(await memberRow.isVisible(),false);
+  await administrator.locator('#memberSearch').fill('alice');
+  assert.equal(await memberRow.isVisible(),true);
+  await administrator.locator('#memberSearch').clear();
   await memberRow.getByText('Gérer le Premium', { exact: true }).click();
   await memberRow.locator('select').selectOption('1');
   await memberRow.getByRole('button', { name: 'Ajouter des jours' }).click();
@@ -641,11 +663,11 @@ test('seules les notes de la dernière mise à jour sont affichées, même hors 
   await settings(page);
   await page.locator('#releaseNotes > summary').click();
   const history = page.locator('#releaseHistory');
-  const recent = history.locator('details[open] > summary').filter({ hasText: 'TimePilot sans publicité pour tous' });
+  const recent = history.locator('details[open] > summary').filter({ hasText: 'Gestion des membres et TimeCoins' });
   assert.equal(await recent.locator('.release-version').textContent(), 'Version 1');
-  assert.ok(await history.getByText(/Suppression de HilltopAds/).isVisible());
+  assert.ok(await history.getByText(/Les publicités récompensées restent désactivées/).isVisible());
   assert.equal(await history.locator('.release-entry').count(), 1);
-  assert.equal(await history.locator('.release-previous').textContent(), 'Mise à jour précédente · Tableau de bord, compte et résumé mensuel');
+  assert.equal(await history.locator('.release-previous').textContent(), 'Mise à jour précédente · TimePilot sans publicité pour tous');
   assert.equal(await history.getByText(/Le bandeau météo indique la ville/).count(), 0);
   assert.equal(await history.getByText('Version 1.6', { exact: true }).count(), 0);
 });
@@ -983,4 +1005,21 @@ test('démarrage direct, compte et résumé mensuel calculé sur les heures sais
   await page.locator('#closeMonthlyReport').click();
   await page.reload();
   await page.locator('#today').waitFor();
+});
+
+test('TimeCoins : espace volontaire, boutique et bascule Premium', {timeout:60000}, async t=>{
+  const {device,url,backend}=await start(t);
+  const page=await device('iPhone 13');
+  await page.goto(url);
+  await login(page,alice);
+  await page.locator('#premiumShortcut').click();
+  await page.locator('#timecoinShortcut').click();
+  await page.waitForFunction(()=>document.getElementById('timecoinBalance').textContent.replace(/\s/g,'')==='5000');
+  assert.equal(await page.locator('#timecoinSteps .coin-step').count(),8);
+  assert.equal(await page.locator('#timecoinWatch').isDisabled(),true);
+  await page.getByRole('button',{name:'Échanger 5000 TimeCoins contre 30 jours Premium'}).click();
+  await page.locator('#timecoinStatus').getByText(/Échange confirmé/).waitFor();
+  assert.ok(Date.parse(backend.premium.get(alice.id).premium_until)>Date.now());
+  assert.equal(await page.locator('#accountRole').textContent(),'Premium');
+  assert.equal(await page.locator('#timecoinBalance').textContent(),'0');
 });
