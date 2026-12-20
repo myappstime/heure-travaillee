@@ -1,4 +1,6 @@
-# TimePilot — version 1
+# Chronova — version 1
+
+**Ton temps, tes priorités, ta liberté.**
 
 Application web installable de suivi des heures, des interventions et de la paie. Le site GitHub Pages utilise la branche `main` à la racine du dépôt.
 
@@ -19,23 +21,23 @@ Le client Supabase compilé est versionné dans `vendor/` afin que le site puiss
 
 ## Publication
 
-1. Vérifiez le service d’e-mail Auth du projet `bgfpvqqbckqnbprkajux`. La production nécessite un [serveur SMTP d’envoi](https://supabase.com/docs/guides/auth/auth-smtp) adapté aux utilisateurs publics. Configurez l’URL de site et les redirections Auth sur [l’adresse GitHub Pages de TimePilot](https://myappstime.github.io/timepilot/).
+1. Vérifiez le service d’e-mail Auth du projet `bgfpvqqbckqnbprkajux`. La production nécessite un [serveur SMTP d’envoi](https://supabase.com/docs/guides/auth/auth-smtp) adapté aux utilisateurs publics. Configurez l’URL de site et les redirections Auth sur [l’adresse GitHub Pages de Chronova](https://myappstime.github.io/timepilot/).
 2. Une fois les tests locaux réussis, préparez un test de bout en bout avec deux comptes de test et appliquez la migration SQL dans l’environnement de validation. Vérifiez la réception des liens d’inscription et de récupération, la séparation entre les comptes, l’import d’une sauvegarde 1.6 avec photos et la synchronisation entre deux navigateurs.
 3. Après validation, appliquez la migration SQL au projet de production, publiez la branche sur `main` et vérifiez le déploiement GitHub Pages à la même adresse.
 4. Pour une prochaine version, mettez à jour `VERSION` dans `work.js`, la valeur `version` dans `version.json` et le nom du cache dans `sw.js`. Ajoutez les notes de la publication en tête de `history` dans `version.json`, avec le numéro de version, un titre et le détail des améliorations. Conservez les entrées précédentes.
 
 
-## Adresse publique TimePilot
+## Adresse publique Chronova
 
-Le site principal est [TimePilot](https://myappstime.github.io/timepilot/), publié sous le dossier `timepilot/` du dépôt public `myappstime/myappstime.github.io`. Le dépôt source et l'ancienne adresse restent disponibles comme accès de secours. Les deux chemins partagent la même origine, le même projet Supabase et les mêmes noms de stockage local et d'authentification.
+Le site principal est [Chronova](https://myappstime.github.io/timepilot/), publié sous le dossier `timepilot/` du dépôt public `myappstime/myappstime.github.io`. Le dépôt source et l'ancienne adresse restent disponibles comme accès de secours. Les deux chemins partagent la même origine, le même projet Supabase et les mêmes noms de stockage local et d'authentification.
 
-Pour conserver les liens d'e-mail déjà autorisés, les nouvelles demandes d'inscription et de récupération utilisent encore l'ancien callback Supabase. Si la demande provient du nouveau chemin, l'ancien callback transmet le code à TimePilot sur la même origine, sans l'échanger deux fois. Ne supprimez pas l'ancien site tant que l'URL de redirection Supabase n'a pas été migrée.
+Pour conserver les liens d'e-mail déjà autorisés, les nouvelles demandes d'inscription et de récupération utilisent encore l'ancien callback Supabase. Si la demande provient du nouveau chemin, l'ancien callback transmet le code à Chronova sur la même origine, sans l'échanger deux fois. Ne supprimez pas l'ancien site tant que l'URL de redirection Supabase n'a pas été migrée.
 
-Les prochaines versions validées sur main sont synchronisées vers le dossier `timepilot/` du dépôt d’accueil par son automatisation GitHub; la liste des fichiers d’exécution correspond à ASSETS de sw.js, plus sw.js et les mentions tierces. Ne modifiez pas les identifiants de stockage historique. Les utilisateurs de l'ancienne PWA iOS doivent synchroniser ou exporter une sauvegarde avant d'installer TimePilot depuis la nouvelle adresse.
+Les prochaines versions validées sur main sont synchronisées vers le dossier `timepilot/` du dépôt d’accueil par son automatisation GitHub; la liste des fichiers d’exécution correspond à ASSETS de sw.js, plus sw.js et les mentions tierces. Ne modifiez pas les identifiants de stockage historique. Les utilisateurs de l'ancienne PWA iOS doivent synchroniser ou exporter une sauvegarde avant d'installer Chronova depuis la nouvelle adresse.
 
 ## Numérotation des versions
 
-La version publique reste **1** tant que le propriétaire de TimePilot ne valide pas explicitement un changement de numéro. Pour chaque livraison technique, modifier uniquement le champ `build` de `version.json`, la constante `BUILD` de `work.js` et le nom du cache de `sw.js` avec le même identifiant interne unique. Les améliorations continuent à être détectées à version publique identique. Ne jamais modifier les clés de stockage ni supprimer les données des utilisateurs durant le déploiement.
+La version publique reste **1** tant que le propriétaire de Chronova ne valide pas explicitement un changement de numéro. Pour chaque livraison technique, modifier uniquement le champ `build` de `version.json`, la constante `BUILD` de `work.js` et le nom du cache de `sw.js` avec le même identifiant interne unique. Les améliorations continuent à être détectées à version publique identique. Ne jamais modifier les clés de stockage ni supprimer les données des utilisateurs durant le déploiement.
 
 ## Récompenses TimeCoins
 

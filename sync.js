@@ -111,7 +111,7 @@ export function startSync(client, user, work, current) {
       button.type = 'button';
       button.className = 'alt';
       button.textContent = label;
-      button.onclick = () => current() && work.download(conflict[which], 'timepilot-' + which + '.json');
+      button.onclick = () => current() && work.download(conflict[which], 'chronova-' + which + '.json');
       list.append(button, ' ');
     }
   }
@@ -331,7 +331,7 @@ export function startSync(client, user, work, current) {
       button.onclick = async () => {
         try {
           const data = await retrieve();
-          if (current()) work.download(data, 'timepilot-sauvegarde.json');
+          if (current()) work.download(data, 'chronova-sauvegarde.json');
         } catch {
           status('Cette sauvegarde est temporairement indisponible.');
         }
@@ -392,17 +392,17 @@ export function startSync(client, user, work, current) {
   el('legacyExport').onclick = async () => {
     const owner = await readCache('legacy-owner');
     if (!current() || (owner && owner !== id)) return;
-    if (source?.data) work.download(source.data, 'timepilot-1.6.json');
+    if (source?.data) work.download(source.data, 'chronova-1.6.json');
     else if (source?.raw) {
       const url = URL.createObjectURL(new Blob([source.raw], { type: 'application/json' }));
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'timepilot-1.6-original.json';
+      link.download = 'chronova-1.6-original.json';
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
   };
-  el('failedSave').onclick = () => lastFailure && work.download(lastFailure, 'timepilot-saisie.json');
+  el('failedSave').onclick = () => lastFailure && work.download(lastFailure, 'chronova-saisie.json');
   el('accountBackups').ontoggle = () => {
     if (el('accountBackups').open) listBackups().catch(() => status('Sauvegardes locales indisponibles.'));
   };

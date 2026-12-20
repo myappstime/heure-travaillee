@@ -260,6 +260,9 @@ test('migration 1.6, synchronisation et comptes séparés sur profils iPhone et 
     start: '08:00', end: '16:00', pause: true, interventions: [{ name: 'Chantier historique',
       note: 'Copie privée', photos: [picture] }] } }, settings: { rate: 21 }, pause: true };
   await iphone.goto(url);
+  assert.equal(await iphone.title(), 'Chronova');
+  assert.equal(await iphone.locator('#accountGate h1').textContent(), 'Chronova');
+  assert.equal(await iphone.locator('#accountGate .brand-slogan').textContent(), 'Ton temps, tes priorités, ta liberté.');
   await iphone.evaluate(value => localStorage.setItem('horabtp', value), JSON.stringify(legacy));
   assert.equal(await iphone.locator('#workApp').isVisible(), false);
   await login(iphone, alice);
@@ -897,9 +900,9 @@ test('réglages Standard et Premium : cinq rubriques exclusives, révocation et 
   const csv = page.waitForEvent('download');
   await page.locator('#premiumCsv').click();
   const download = await csv;
-  assert.equal(download.suggestedFilename(), 'timepilot.csv');
+  assert.equal(download.suggestedFilename(), 'chronova.csv');
   await page.locator('#premiumPrint').click();
-  assert.match(await page.locator('html').getAttribute('data-printed-text'), /TimePilot.*2026-12-01.*2026-11-30/);
+  assert.match(await page.locator('html').getAttribute('data-printed-text'), /Chronova.*2026-12-01.*2026-11-30/);
   assert.equal(await page.locator('#premiumPrintSheet').textContent(), '');
 
   await page.locator('#settingsCustomize > summary').click();

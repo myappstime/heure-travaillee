@@ -3,6 +3,14 @@
   "history": [
     {
       "version": "1",
+      "title": "Nouvelle identité Chronova",
+      "details": [
+        "Ton temps, tes priorités, ta liberté.",
+        "Nouveau nom dans l’application, les relevés, les exports et l’installation. Les comptes, données et adresses restent inchangés."
+      ]
+    },
+    {
+      "version": "1",
       "title": "Retrait des profils personnels",
       "details": [
         "Le panneau personnel et l’annuaire ont été retirés. Les récompenses TimeCoins restent accessibles."
@@ -19,7 +27,7 @@
     },
     {
       "version": "1",
-      "title": "TimePilot sans publicité pour tous",
+      "title": "Chronova sans publicité pour tous",
       "details": [
         "Mes espaces réorganisés et couronne Premium sur le profil. L’administration peut ajouter ou retirer des jours Premium.",
         "Suppression de HilltopAds, des annonces et des préférences publicitaires pour tous les comptes et les visiteurs.",
@@ -38,7 +46,7 @@
     },
     {
       "version": "1",
-      "title": "TimePilot — version 1",
+      "title": "Chronova — version 1",
       "details": [
         "Numéro de version fixé à 1. Les améliorations continueront sans changement du numéro public.",
         "Le nouvel accueil et les fonctionnalités actuelles sont conservés.",
@@ -47,7 +55,7 @@
     },
     {
       "version": "1",
-      "title": "Nouvel accueil TimePilot",
+      "title": "Nouvel accueil Chronova",
       "details": [
         "L’accueil reprend les accès Standard et Premium, sans remplacer le tableau de bord actuel.",
         "Mes fichiers regroupe les relevés, les interventions et les sauvegardes.",
@@ -56,16 +64,16 @@
     },
     {
       "version": "1",
-      "title": "Nouvelle adresse TimePilot",
+      "title": "Nouvelle adresse Chronova",
       "details": [
-        "TimePilot est accessible à la nouvelle adresse /timepilot/ ; l’ancienne adresse reste disponible pour la transition.",
+        "Chronova est accessible à la nouvelle adresse /timepilot/ ; l’ancienne adresse reste disponible pour la transition.",
         "Les données et les comptes sont conservés sur les mêmes services et les mêmes clés de stockage.",
         "Les liens d’inscription et de récupération restent compatibles avec l’ancienne adresse."
       ]
     },
     {
       "version": "1",
-      "title": "Validation et améliorations de TimePilot",
+      "title": "Validation et améliorations de Chronova",
       "details": [
         "Vérification des réglages Standard et Premium, des statistiques, de l’historique, des exports et de la personnalisation.",
         "Amélioration des libellés accessibles et du chargement des publicités après consentement.",
@@ -74,9 +82,9 @@
     },
     {
       "version": "1",
-      "title": "TimePilot : nouveaux réglages Standard et Premium",
+      "title": "Chronova : nouveaux réglages Standard et Premium",
       "details": [
-        "L’application devient TimePilot. Les comptes et les données de travail existants sont conservés.",
+        "L’application adopte une nouvelle identité. Les comptes et les données de travail existants sont conservés.",
         "Les réglages sont regroupés par compte, notifications, confidentialité et informations sur l’application.",
         "Les membres Premium disposent de statistiques, exports CSV et PDF, personnalisation, historique complet et convertisseur exclusifs."
       ]
@@ -194,5 +202,5 @@
       ]
     }
   ],
-  "build": "timepilot-20261217-sans-profils"
+  "build": "chronova-20261220-identite"
 }

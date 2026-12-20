@@ -1,6 +1,7 @@
 {
-  "name": "TimePilot",
-  "short_name": "TimePilot",
+  "name": "Chronova",
+  "short_name": "Chronova",
+  "description": "Ton temps, tes priorités, ta liberté.",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#edf2f7",
