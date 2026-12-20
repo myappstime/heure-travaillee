@@ -666,11 +666,11 @@ test('seules les notes de la dernière mise à jour sont affichées, même hors 
   await settings(page);
   await page.locator('#releaseNotes > summary').click();
   const history = page.locator('#releaseHistory');
-  const recent = history.locator('details[open] > summary').filter({ hasText: 'Retrait des profils personnels' });
+  const recent = history.locator('details[open] > summary').filter({ hasText: 'Nouvelle identité Chronova' });
   assert.equal(await recent.locator('.release-version').textContent(), 'Version 1');
-  assert.ok(await history.getByText(/Le panneau personnel/).isVisible());
+  assert.ok(await history.getByText('Ton temps, tes priorités, ta liberté.', { exact: true }).isVisible());
   assert.equal(await history.locator('.release-entry').count(), 1);
-  assert.equal(await history.locator('.release-previous').textContent(), 'Mise à jour précédente · Gestion des membres et TimeCoins');
+  assert.equal(await history.locator('.release-previous').textContent(), 'Mise à jour précédente · Retrait des profils personnels');
   assert.equal(await history.getByText(/Le bandeau météo indique la ville/).count(), 0);
   assert.equal(await history.getByText('Version 1.6', { exact: true }).count(), 0);
 });
