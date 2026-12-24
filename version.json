@@ -3,6 +3,15 @@
   "history": [
     {
       "version": "1",
+      "title": "Mon contrat personnalisé",
+      "details": [
+        "Les nouveaux comptes démarrent avec des taux, heures, majorations et indemnités à zéro.",
+        "Enregistrement automatique et bouton Enregistrer mon contrat ; chaque compte retrouve ses propres réglages.",
+        "Les données déjà enregistrées ne sont pas réinitialisées."
+      ]
+    },
+    {
+      "version": "1",
       "title": "Informations publiques et confidentialité",
       "details": [
         "Les guides, la présentation, la confidentialité et l’assistance sont accessibles depuis l’écran de connexion.",
@@ -255,5 +264,5 @@
       ]
     }
   ],
-  "build": "chronova-20261224-pages-publiques-v1"
+  "build": "chronova-20261224-contrats-zero-v1"
 }
