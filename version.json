@@ -3,9 +3,17 @@
   "history": [
     {
       "version": "1",
+      "title": "Langues disponibles",
+      "details": [
+        "Français, portugais, espagnol, anglais et arabe.",
+        "Choix de langue mis à jour."
+      ]
+    },
+    {
+      "version": "1",
       "title": "Choix de la langue",
       "details": [
-        "Interface principale en français, portugais, espagnol, anglais, arabe et hébreu.",
+        "Interface principale en français, portugais, espagnol, anglais et arabe.",
         "Sélection dans les réglages et à la connexion, mémorisée sur l’appareil.",
         "Les données, abonnements et paramètres AdSense restent inchangés."
       ]
@@ -220,5 +228,5 @@
       ]
     }
   ],
-  "build": "chronova-20261224-langues"
+  "build": "chronova-20261224-langues-v2"
 }
