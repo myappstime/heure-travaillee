@@ -987,8 +987,8 @@ test('démarrage direct, compte et résumé mensuel calculé sur les heures sais
   assert.equal(await page.locator('nav button[data-tab=home]').isVisible(), false);
   await settings(page);
   await page.locator('#contractDetails > summary').click();
-  await page.getByLabel('Taux horaire brut (€)',{exact:true}).fill('17');
-  await page.getByLabel('Retenues estimées (%)',{exact:true}).fill('17.5');
+  await page.locator('#fields').getByLabel('Taux horaire brut (€)',{exact:true}).fill('17');
+  await page.locator('#fields').getByLabel('Retenues estimées (%)',{exact:true}).fill('17.5');
   await page.locator('#contractSave').click();
   await page.locator('#contractStatus').getByText('Contrat enregistré sur cet appareil.').waitFor();
   await page.locator('#contractDetails > summary').click();
@@ -1097,9 +1097,9 @@ test('nouveau contrat à zéro, sauvegarde par membre et conservation des valeur
   await phone.locator('#contractDetails > summary').click();
   assert.ok((await phone.locator('#fields input').evaluateAll(inputs=>inputs.map(input=>input.value))).every(value=>value==='0'));
   assert.ok(Object.values(await phone.evaluate(()=>window.htWork.empty().settings)).every(value=>value===0));
-  await phone.getByLabel('Taux horaire brut (€)',{exact:true}).fill('17.5');
-  await phone.getByLabel('Panier par jour (€)',{exact:true}).fill('10.4');
-  await phone.getByLabel('Lundi (h)',{exact:true}).fill('8');
+  await phone.locator('#fields').getByLabel('Taux horaire brut (€)',{exact:true}).fill('17.5');
+  await phone.locator('#fields').getByLabel('Panier par jour (€)',{exact:true}).fill('10.4');
+  await phone.locator('#fields').getByLabel('Lundi (h)',{exact:true}).fill('8');
   await phone.locator('#contractSave').click();
   await phone.locator('#contractStatus').getByText('Contrat enregistré sur cet appareil.').waitFor();
   await synchronized(phone);
@@ -1111,7 +1111,7 @@ test('nouveau contrat à zéro, sauvegarde par membre et conservation des valeur
   await settings(phone);
   if(!await phone.locator('#contractDetails').evaluate(node=>node.open))await phone.locator('#contractDetails > summary').click();
   assert.ok((await phone.locator('#fields input').evaluateAll(inputs=>inputs.map(input=>input.value))).every(value=>value==='0'));
-  await phone.getByLabel('Taux horaire brut (€)',{exact:true}).fill('22');
+  await phone.locator('#fields').getByLabel('Taux horaire brut (€)',{exact:true}).fill('22');
   await phone.locator('#contractSave').click();
   await synchronized(phone);
   assert.equal(backend.datasets.get(bob.id).payload.settings.rate,22);
@@ -1120,7 +1120,7 @@ test('nouveau contrat à zéro, sauvegarde par membre et conservation des valeur
   await login(second,alice);
   await settings(second);
   await second.locator('#contractDetails > summary').click();
-  assert.equal(await second.getByLabel('Taux horaire brut (€)',{exact:true}).inputValue(),'17.5');
-  assert.equal(await second.getByLabel('Panier par jour (€)',{exact:true}).inputValue(),'10.4');
-  assert.equal(await second.getByLabel('Lundi (h)',{exact:true}).inputValue(),'8');
+  assert.equal(await second.locator('#fields').getByLabel('Taux horaire brut (€)',{exact:true}).inputValue(),'17.5');
+  assert.equal(await second.locator('#fields').getByLabel('Panier par jour (€)',{exact:true}).inputValue(),'10.4');
+  assert.equal(await second.locator('#fields').getByLabel('Lundi (h)',{exact:true}).inputValue(),'8');
 });
