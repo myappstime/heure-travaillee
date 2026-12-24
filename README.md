@@ -49,3 +49,5 @@ Le réseau publicitaire est **désactivé** par défaut. Ne pas réactiver les a
 ## Parrainage TimeCoins
 
 Dans Mon compte → Offre Premium → Récompenses TimeCoins, chaque membre non administrateur dispose d’un lien personnel. Une nouvelle inscription via ce lien rapporte 5 TimeCoins au parrain après confirmation de l’adresse e-mail. L’attribution est figée à la création du compte et le serveur crédite une seule fois. Les points sont utilisables dans la boutique Premium et ne comptent pas dans les huit étapes publicitaires quotidiennes. Les publicités restent désactivées tant que leur validation serveur n’est pas opérationnelle.
+
+L’administrateur dispose d’un tableau de bord en lecture seule dans Mon compte → Administration → Parrainage. Les statistiques agrégées couvrent tous les membres non administrateurs, y compris les comptes sans parrainage, et distinguent les gains confirmés des invitations non créditées. La recherche se fait par adresse e-mail et la liste est paginée. Le contrôle d’accès est effectué côté serveur.

@@ -3,6 +3,14 @@
   "history": [
     {
       "version": "1",
+      "title": "Statistiques de parrainage (administration)",
+      "details": [
+        "Tableau de bord des filleuls et des TimeCoins attribués, recherche et suivi membre par membre.",
+        "Accès exclusivement réservé à l’administrateur ; les récompenses et données des comptes restent inchangées."
+      ]
+    },
+    {
+      "version": "1",
       "title": "Parrainage TimeCoins",
       "details": [
         "Partagez votre lien personnel et gagnez 5 TimeCoins par nouveau membre confirmé.",
@@ -272,5 +280,5 @@
       ]
     }
   ],
-  "build": "chronova-20261224-parrainage-v1"
+  "build": "chronova-20261224-parrainage-admin-v1"
 }

@@ -155,6 +155,7 @@ function hideWork() {
   el('premiumAccount').hidden = true;
   el('premiumStatus').textContent = '';
   clearTimecoins();
+  clearAdminReferrals();
   support?.clear();
   support = undefined;
   admin = false;
@@ -166,6 +167,7 @@ function accountControls(visitor) {
   el('accountTitle').textContent = visitor ? 'Mode visiteur' : 'Mon compte';
   el('accountRole').textContent = visitor ? 'Visiteur' : admin ? 'Administrateur · Premium' : 'Standard';
   el('adminQuickActions').hidden = visitor || !admin;
+  if(visitor || !admin) clearAdminReferrals();
   el('paypalOffers').hidden = !visitor && admin;
   el('inboxBell').hidden = visitor;
   el('settingsInbox').hidden = visitor;
@@ -188,6 +190,74 @@ const coinNode=(tag,content,cls)=>{
   if(cls) item.className=cls;
   return item;
 };
+
+// Lecture seule. L'autorisation est également contrôlée par le serveur.
+let adminReferralRequest=0, adminReferralOffset=0, adminReferralSearch='';
+function clearAdminReferrals(){
+  ++adminReferralRequest;
+  adminReferralOffset=0;adminReferralSearch='';
+  el('adminReferrals').open=false;
+  el('adminReferralQuery').value='';
+  for(const id of ['adminReferralConfirmed','adminReferralPending','adminReferralPoints','adminReferralMembers'])el(id).textContent='—';
+  el('adminReferralRows').replaceChildren();
+  el('adminReferralStatus').textContent='';
+  el('adminReferralPage').textContent='';
+  el('adminReferralPrev').disabled=true;el('adminReferralNext').disabled=true;
+  el('adminReferralRefresh').disabled=false;
+}
+async function loadAdminReferrals(offset=0){
+  const account=active;
+  if(!account?.current()||!account.admin||!el('adminReferrals').open)return;
+  const request=++adminReferralRequest;
+  const search=adminReferralSearch;
+  el('adminReferralStatus').textContent='Chargement des statistiques…';
+  el('adminReferralRefresh').disabled=true;
+  el('adminReferralPrev').disabled=true;el('adminReferralNext').disabled=true;
+  try{
+    const {data,error}=await client.rpc('ht_admin_referral_stats',{search_term:search,page_offset:offset});
+    if(error||!data)throw error||Error('Réponse vide');
+    if(account!==active||!account.current()||!account.admin||request!==adminReferralRequest)return;
+    const total=Number(data.match_count||0), size=Number(data.page_size||25);
+    if(offset>0&&offset>=total){await loadAdminReferrals(Math.max(0,Math.floor((total-1)/size)*size));return;}
+    adminReferralOffset=offset;
+    el('adminReferralConfirmed').textContent=coinNumber(data.confirmed||0);
+    el('adminReferralPending').textContent=coinNumber(data.pending||0);
+    el('adminReferralPoints').textContent=coinNumber(data.points||0);
+    el('adminReferralMembers').textContent=coinNumber(data.active_referrers||0)+' / '+coinNumber(data.member_count||0);
+    const rows=(Array.isArray(data.members)?data.members:[]).map(member=>{
+      const row=coinNode('li','','referral-admin-row');
+      row.append(coinNode('strong',member.email||'Membre'),coinNode('small',member.suspended?'Compte suspendu':'Compte membre'));
+      const metrics=coinNode('div','','referral-admin-metrics');
+      for(const [label,value] of [['Confirmés',member.confirmed],['Non crédités',member.pending],['TimeCoins',member.points]]){
+        const cell=coinNode('div','');
+        cell.append(coinNode('strong',coinNumber(value||0)),coinNode('small',label));
+        metrics.append(cell);
+      }
+      row.append(metrics);return row;
+    });
+    el('adminReferralRows').replaceChildren(...(rows.length?rows:[coinNode('li','Aucun membre trouvé.')]));
+    el('adminReferralPage').textContent=total?coinNumber(offset+1)+'–'+coinNumber(Math.min(offset+size,total))+' / '+coinNumber(total):'0 membre';
+    el('adminReferralPrev').disabled=offset===0;
+    el('adminReferralNext').disabled=offset+size>=total;
+    el('adminReferralStatus').textContent='';
+  }catch{
+    if(account!==active||!account.admin||request!==adminReferralRequest)return;
+    for(const id of ['adminReferralConfirmed','adminReferralPending','adminReferralPoints','adminReferralMembers'])el(id).textContent='—';
+    el('adminReferralRows').replaceChildren();
+    el('adminReferralPage').textContent='';
+    el('adminReferralStatus').textContent='Statistiques indisponibles. Réessayez.';
+  }finally{
+    if(account===active&&account.admin&&request===adminReferralRequest)el('adminReferralRefresh').disabled=false;
+  }
+}
+el('adminReferrals').ontoggle=()=>{if(el('adminReferrals').open)loadAdminReferrals(adminReferralOffset);};
+el('adminReferralRefresh').onclick=()=>loadAdminReferrals(adminReferralOffset);
+el('adminReferralForm').onsubmit=event=>{
+  event.preventDefault();adminReferralSearch=el('adminReferralQuery').value.trim();loadAdminReferrals(0);
+};
+el('adminReferralPrev').onclick=()=>loadAdminReferrals(Math.max(0,adminReferralOffset-25));
+el('adminReferralNext').onclick=()=>loadAdminReferrals(adminReferralOffset+25);
+
 function clearTimecoins(){
   ++coinRequest;
   coinState=null; coinBusy=false;coinPending=null;
