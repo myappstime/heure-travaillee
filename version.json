@@ -3,6 +3,15 @@
   "history": [
     {
       "version": "1",
+      "title": "Modifier ou supprimer une journée",
+      "details": [
+        "Modification d’une journée depuis le calendrier ou la liste, avec un bouton d’enregistrement des modifications.",
+        "Suppression d’une seule journée accessible à tous, avec confirmation et recalcul automatique des compteurs.",
+        "La réinitialisation de plusieurs journées reste réservée au Premium. Les autres journées et réglages sont conservés."
+      ]
+    },
+    {
+      "version": "1",
       "title": "Langues disponibles",
       "details": [
         "Français, portugais, espagnol, anglais et arabe.",
@@ -228,5 +237,5 @@
       ]
     }
   ],
-  "build": "chronova-20261224-langues-v2"
+  "build": "chronova-20261224-journee-edit-v1"
 }
