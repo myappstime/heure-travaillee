@@ -666,11 +666,13 @@ test('seules les notes de la dernière mise à jour sont affichées, même hors 
   await settings(page);
   await page.locator('#releaseNotes > summary').click();
   const history = page.locator('#releaseHistory');
-  const recent = history.locator('details[open] > summary').filter({ hasText: 'Nouvelle identité Chronova' });
-  assert.equal(await recent.locator('.release-version').textContent(), 'Version 1');
-  assert.ok(await history.getByText('Ton temps, tes priorités, ta liberté.', { exact: true }).isVisible());
+  const manifest = JSON.parse(await readFile(new URL('../version.json', import.meta.url), 'utf8'));
+  const [latest, previous] = manifest.history;
+  const recent = history.locator('details[open] > summary').filter({ hasText: latest.title });
+  assert.equal(await recent.locator('.release-version').textContent(), 'Version ' + manifest.version);
+  assert.ok(await history.getByText(latest.details[0], { exact: true }).isVisible());
   assert.equal(await history.locator('.release-entry').count(), 1);
-  assert.equal(await history.locator('.release-previous').textContent(), 'Mise à jour précédente · Retrait des profils personnels');
+  assert.equal(await history.locator('.release-previous').textContent(), (previous.version === latest.version ? 'Mise à jour précédente' : 'Version précédente : ' + previous.version) + ' · ' + previous.title);
   assert.equal(await history.getByText(/Le bandeau météo indique la ville/).count(), 0);
   assert.equal(await history.getByText('Version 1.6', { exact: true }).count(), 0);
 });
@@ -879,14 +881,14 @@ test('réglages Standard et Premium : cinq rubriques exclusives, révocation et 
   await login(page, alice);
   await page.locator('[data-tab=settings]').click();
   const labels = () => page.locator('.settings-item:visible > summary > span').allTextContents();
-  assert.deepEqual(await labels(), ['Mon compte','Notifications','Confidentialité','À propos']);
+  assert.deepEqual(await labels(), ['Langue','Mon compte','Notifications','Confidentialité','À propos']);
   assert.equal(await page.locator('#settingsPremiumBadge').isVisible(), false);
   await page.locator('[data-tab=history]').click();
   assert.equal(await page.locator('#csv').isVisible(), false);
   backend.premium.set(alice.id, { premium_until: new Date(Date.now()+86400000).toISOString(), confirmed_videos: 0 });
   await page.locator('[data-tab=settings]').click();
   await page.locator('#settingsPremiumBadge').waitFor();
-  assert.deepEqual(await labels(), ['Mon compte','Notifications','Confidentialité','Statistiques détaillées','Export (PDF / Excel)','Personnalisation avancée','Historique complet','Outils exclusifs','À propos']);
+  assert.deepEqual(await labels(), ['Langue','Mon compte','Notifications','Confidentialité','Statistiques détaillées','Export (PDF / Excel)','Personnalisation avancée','Historique complet','Outils exclusifs','À propos']);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.locator('#settingsStats > summary').click();
   await page.locator('#premiumStatsOutput').getByText('Temps travaillé').waitFor();
@@ -916,19 +918,19 @@ test('réglages Standard et Premium : cinq rubriques exclusives, révocation et 
   backend.premium.set(alice.id, { premium_until: new Date(Date.now()-1000).toISOString(), confirmed_videos: 0 });
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await page.locator('#settingsPremiumBadge').waitFor({state:'hidden'});
-  assert.deepEqual(await labels(), ['Mon compte','Notifications','Confidentialité','À propos']);
+  assert.deepEqual(await labels(), ['Langue','Mon compte','Notifications','Confidentialité','À propos']);
   assert.equal(await page.locator('#settings').getAttribute('data-accent'), 'violet');
   await page.locator('#settingsAccount > summary').click();
   await page.locator('#signOut').click();
   await login(page, bob);
   await page.locator('[data-tab=settings]').click();
-  assert.deepEqual(await labels(), ['Mon compte','Notifications','Confidentialité','À propos']);
+  assert.deepEqual(await labels(), ['Langue','Mon compte','Notifications','Confidentialité','À propos']);
   await page.locator('#settingsAccount > summary').click();
   await page.locator('#signOut').click();
   await page.locator('#authGuest').click();
   await page.locator('#workApp').waitFor();
   await page.locator('[data-tab=settings]').click();
-  assert.deepEqual(await labels(), ['Mon compte','Notifications','Confidentialité','À propos']);
+  assert.deepEqual(await labels(), ['Langue','Mon compte','Notifications','Confidentialité','À propos']);
   assert.equal(await page.locator('#settingsPremiumBadge').isVisible(), false);
 });
 
@@ -1025,4 +1027,55 @@ test('TimeCoins : espace volontaire, boutique et bascule Premium', {timeout:6000
   assert.ok(Date.parse(backend.premium.get(alice.id).premium_until)>Date.now());
   assert.equal(await page.locator('#accountRole').textContent(),'Premium');
   assert.equal(await page.locator('#timecoinBalance').textContent(),'0');
+});
+
+
+test('historique : cartes, légende, actions et thèmes sur téléphone', { timeout: 60000 }, async t => {
+  const { backend, device, url } = await start(t);
+  const page = await device('iPhone 13');
+  const work = {k:'Travail',start:'07:00',end:'17:00',pause:true,w:540,d:60,t:480};
+  const negative = {k:'Travail',start:'08:00',end:'14:00',pause:false,w:360,d:-120,t:480};
+  backend.datasets.set(alice.id, {revision:1,payload:{settings:{},pause:true,entries:{
+    '2027-01-01':{k:'Férié',start:'07:00',end:'15:00',pause:true,w:0,d:0,t:420},
+    '2027-01-04':{...work,interventions:[{name:'Chantier fictif',address:'Place publique',note:'Note fictive',photos:[]}]},
+    '2027-01-05':negative
+  }}});
+  await page.goto(url);
+  await login(page,alice);
+  await page.locator('[data-tab=history]').click();
+  await page.locator('#month').fill('2027-01');
+  await page.locator('#listView').click();
+  const day = date => page.locator('#entries article').filter({has:page.locator('time[datetime="'+date+'"]')});
+  const first = day('2027-01-01'), weekend = day('2027-01-02'), worked = day('2027-01-04'), deficit = day('2027-01-05');
+  assert.deepEqual(await page.locator('.history-legend-chip > span:last-child').allTextContents(),['Excédent','Écart négatif','Équilibre','Absence ou congé','Non saisi','Week-end']);
+  assert.match(await first.locator('.history-entry-date').textContent(),/vendredi 1 janvier/i);
+  assert.equal(await first.locator('.history-kind').textContent(),'Férié');
+  assert.match(await first.locator('.history-time-row').innerText(),/07:00 → 15:00/);
+  assert.match(await first.locator('.history-time-row').innerText(),/Pause 1 h/);
+  assert.deepEqual(await first.locator('.history-metrics strong').allTextContents(),['0 h 00','0 h 00']);
+  assert.equal(await first.getByRole('button',{name:'Supprimer'}).count(),1);
+  assert.equal(await weekend.locator('.history-automatic').textContent(),'Automatique');
+  assert.equal(await weekend.getByRole('button',{name:'Supprimer'}).count(),0);
+  assert.deepEqual(await worked.locator('.history-metrics strong').allTextContents(),['9 h 00','1 h 00']);
+  assert.match(await worked.locator('.history-site').innerText(),/Chantier fictif[\s\S]*Note fictive/);
+  assert.equal(await worked.locator('.history-site a').count(),1);
+  assert.equal(await deficit.locator('.history-metrics strong.negative').textContent(),'−2 h 00');
+  for(const mode of ['light','dark']){
+    await page.locator('#theme').click();
+    await page.locator('#themeMode').selectOption(mode);
+    await page.locator('#appearanceDialog').getByRole('button',{name:'Fermer'}).click();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.equal(await page.locator('#entries').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+  }
+  await first.getByRole('button',{name:'Modifier'}).click();
+  assert.equal(await page.locator('#day').inputValue(),'2027-01-01');
+  assert.match(await page.locator('#save').textContent(),/modifications/i);
+  await page.locator('[data-tab=history]').click();
+  await page.locator('#listView').click();
+  await worked.getByRole('button',{name:'Supprimer'}).click();
+  await worked.waitFor({state:'detached'});
+  assert.equal(await deficit.count(),1);
+  await settings(page);await synchronized(page);
+  assert.equal(backend.datasets.get(alice.id).payload.entries['2027-01-04'],undefined);
+  assert.deepEqual(backend.datasets.get(alice.id).payload.entries['2027-01-05'],negative);
 });
