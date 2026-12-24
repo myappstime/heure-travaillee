@@ -3,6 +3,15 @@
   "history": [
     {
       "version": "1",
+      "title": "Choix de la langue",
+      "details": [
+        "Interface principale en français, portugais, espagnol, anglais, arabe et hébreu.",
+        "Sélection dans les réglages et à la connexion, mémorisée sur l’appareil.",
+        "Les données, abonnements et paramètres AdSense restent inchangés."
+      ]
+    },
+    {
+      "version": "1",
       "title": "Navigation et réinitialisation de l’historique",
       "details": [
         "Flèches de navigation intégrées au choix du mois.",
@@ -211,5 +220,5 @@
       ]
     }
   ],
-  "build": "chronova-20261224-historique"
+  "build": "chronova-20261224-langues"
 }
