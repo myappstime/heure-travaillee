@@ -3,6 +3,15 @@
   "history": [
     {
       "version": "1",
+      "title": "Informations publiques et confidentialité",
+      "details": [
+        "Les guides, la présentation, la confidentialité et l’assistance sont accessibles depuis l’écran de connexion.",
+        "Des liens vers la confidentialité et le contact sont disponibles dans les réglages.",
+        "La version publique, les données, les abonnements et l’intégration publicitaire désactivée restent inchangés."
+      ]
+    },
+    {
+      "version": "1",
       "title": "Historique plus clair",
       "details": [
         "Nouvelles cartes journalières : date, type, horaires, pause, temps travaillé et solde mieux organisés.",
@@ -246,5 +255,5 @@
       ]
     }
   ],
-  "build": "chronova-20261224-historique-v1"
+  "build": "chronova-20261224-pages-publiques-v1"
 }

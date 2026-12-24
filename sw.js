@@ -1,6 +1,6 @@
 const PREFIX='timepilot-'+self.registration.scope+'-';
 const LEGACY_PREFIX='heure-travaillee-'+self.registration.scope+'-';
-const C=PREFIX+'chronova-20261224-historique-v1';
+const C=PREFIX+'chronova-20261224-pages-publiques-v1';
 const ASSETS=['./','./index.html','./version.json','./manifest.json','./icon-192.png','./icon-512.png','./app-icon.svg','./i18n.js','./work.js','./account.js','./ads.js','./ads-frame.html','./ads-frame.js','./guest.js','./sync.js','./support.js','./work-data.js','./supabase-public.js','./vendor/supabase.js'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(ASSETS.map(u=>new Request(new URL(u,self.registration.scope),{cache:'reload'}))))));
 self.addEventListener('message',e=>{if(e.data?.type==='SKIP_WAITING')self.skipWaiting();});
