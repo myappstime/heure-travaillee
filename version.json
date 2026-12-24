@@ -3,6 +3,15 @@
   "history": [
     {
       "version": "1",
+      "title": "Navigation et réinitialisation de l’historique",
+      "details": [
+        "Flèches de navigation intégrées au choix du mois.",
+        "Réinitialisation d’une journée, d’une semaine ou du mois affiché réservée aux membres Premium et administrateurs, avec confirmation.",
+        "Les abonnements, données existantes et la configuration publicitaire ne changent pas."
+      ]
+    },
+    {
+      "version": "1",
       "title": "Nouvelle identité Chronova",
       "details": [
         "Ton temps, tes priorités, ta liberté.",
@@ -202,5 +211,5 @@
       ]
     }
   ],
-  "build": "chronova-20261220-identite"
+  "build": "chronova-20261224-historique"
 }
