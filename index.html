@@ -402,6 +402,7 @@ body.dark #history .history-weekend{--history-tint:#2b3849;--history-dot:#a0b7d1
 <form id="authForm" hidden>
 <label id="authEmailLabel">Adresse e-mail<input id="authEmail" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
 <label id="authPasswordLabel">Mot de passe<input id="authPassword" type="password" autocomplete="current-password" required></label>
+<label id="authReferralLabel" hidden>Code de parrainage (facultatif)<input id="authReferral" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="36" disabled></label>
 <button id="authSubmit" type="submit">Se connecter</button>
 </form>
 <div id="authLinks" class="auth-links" hidden>
@@ -432,10 +433,16 @@ body.dark #history .history-weekend{--history-tint:#2b3849;--history-dot:#a0b7d1
   <section id="timecoinPanel" aria-label="Récompenses TimeCoins" hidden>
     <div class="coins-head"><h3>🎁 Récompenses</h3><span>Mes TimeCoins</span><div class="coins-balance"><span class="coins-symbol" aria-hidden="true">T</span><span id="timecoinBalance">—</span></div></div>
     <div class="coins-body">
+      <h4>Parrainage · +5 TimeCoins</h4>
+      <p>Invitez un ami : recevez 5 TimeCoins quand son nouveau compte est confirmé par e-mail.</p>
+      <label>Mon lien de parrainage<input id="referralLink" type="url" readonly></label>
+      <div class="grid"><button type="button" id="referralCopy" disabled>Copier mon lien</button><button type="button" id="referralShare" class="alt" hidden>Partager</button></div>
+      <p>Filleuls confirmés · points gagnés : <strong id="referralStats">—</strong></p>
+      <p id="referralNotice" role="status"></p>
       <h4>Regarder des publicités et gagner des points</h4>
       <p id="timecoinProgress">0 / 8 aujourd’hui</p><div id="timecoinSteps" aria-label="Progression quotidienne"></div>
       <button id="timecoinWatch" type="button" disabled>Publicités récompensées bientôt disponibles</button>
-      <p id="timecoinAvailability">Les TimeCoins seront crédités uniquement après validation d’une publicité récompensée.</p>
+      <p id="timecoinAvailability">Les gains publicitaires seront crédités après validation d’une publicité récompensée.</p>
       <button id="timecoinRefresh" type="button" class="alt">Actualiser mes points</button>
       <p id="timecoinStatus" role="status"></p>
       <h4>Boutique Premium</h4>

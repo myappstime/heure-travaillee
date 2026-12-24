@@ -10,6 +10,9 @@ const work = window.htWork;
 const recoveryKey = 'ht-password-recovery';
 const guestKey = 'ht-visitor';
 const link = new URL(location.href);
+const referralPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const initialReferral = link.searchParams.get('ref') || '';
+if (referralPattern.test(initialReferral)) el('authReferral').value = initialReferral.toLowerCase();
 const returnedFromEmail = link.searchParams.has('code') || link.searchParams.has('error')
   || link.hash.includes('error_code=');
 const oldPath = '/heure-travaillee/', newPath = '/timepilot/';
@@ -101,6 +104,8 @@ function authMode(next, message = '') {
   el('authSubmit').textContent = submit;
   el('authForm').hidden = !canSubmit;
   el('authLinks').hidden = false;
+  el('authReferralLabel').hidden = next !== 'signup';
+  el('authReferral').disabled = next !== 'signup';
   el('authEmailLabel').hidden = next === 'recovery';
   el('authEmail').disabled = next === 'recovery';
   el('authPasswordLabel').hidden = next === 'forgot';
@@ -190,6 +195,11 @@ function clearTimecoins(){
   el('timecoinPanel').hidden=true;
   el('timecoinStatus').textContent='';
   el('timecoinBalance').textContent='—';
+  el('referralLink').value='';
+  el('referralCopy').disabled=true;
+  el('referralShare').hidden=true;
+  el('referralStats').textContent='—';
+  el('referralNotice').textContent='';
   for(const id of ['timecoinSteps','timecoinOffers','timecoinHistory'])el(id).replaceChildren();
 }
 function renderTimecoins(){
@@ -197,6 +207,14 @@ function renderTimecoins(){
   const balance=Number(data?.balance||0);
   const completed=Number(data?.progress||0);
   el('timecoinBalance').textContent=data?coinNumber(balance):'—';
+  const validCode = referralPattern.test(data?.referral_code || '');
+  const inviteUrl = new URL(newPath, link.origin);
+  if(validCode) inviteUrl.searchParams.set('ref',data.referral_code);
+  el('referralLink').value=validCode?inviteUrl.href:'';
+  el('referralCopy').disabled=!validCode || coinBusy;
+  el('referralShare').hidden=!validCode || !navigator.share;
+  el('referralShare').disabled=coinBusy;
+  el('referralStats').textContent=validCode?coinNumber(data.referral_count||0)+' · +'+coinNumber(data.referral_points||0)+' TimeCoins':'—';
   el('timecoinProgress').textContent=completed+' / 8 aujourd’hui · remise à zéro à minuit (heure de Paris)';
   el('timecoinSteps').replaceChildren(...(data?.steps||coinSteps).map((reward,index)=>{
     const step=coinNode('div','','coin-step'+(index<completed?' done':index===completed?' next':''));
@@ -208,8 +226,8 @@ function renderTimecoins(){
   el('timecoinWatch').disabled=true; // No provider SDK or authenticated callback is configured yet.
   el('timecoinWatch').textContent=data?.premium?'Vous bénéficiez déjà de Premium':'Publicités récompensées bientôt disponibles';
   el('timecoinAvailability').textContent=data?.premium
-    ? 'Seuls les comptes Standard gagnent des points. Vos TimeCoins restent utilisables.'
-    : 'Les gains seront disponibles après activation de la régie publicitaire. Aucune publicité obligatoire.';
+    ? 'Les récompenses publicitaires sont réservées aux comptes Standard. Vos TimeCoins restent utilisables.'
+    : 'Les gains publicitaires seront disponibles après activation de la régie. Le parrainage est déjà disponible.';
   const offers=data?.offers||coinOffers;
   const goal=offers.find(item=>item.days===30)?.cost||5000;
   el('timecoinGoal').max=goal;
@@ -230,7 +248,7 @@ function renderTimecoins(){
   }));
   el('timecoinRefresh').disabled=coinBusy;
   el('timecoinHistory').replaceChildren(...(data?.history?.length?data.history.map(event=>
-    coinNode('li',(event.delta>0?'+':'')+coinNumber(event.delta)+' pts · '+new Date(event.created_at).toLocaleString('fr-FR')))
+    coinNode('li',(event.delta>0?'+':'')+coinNumber(event.delta)+' pts · '+(event.referral?'Parrainage · ':'')+new Date(event.created_at).toLocaleString('fr-FR')))
     : [coinNode('li','Aucun échange ni gain enregistré.')]));
 }
 async function loadTimecoins(){
@@ -280,6 +298,23 @@ el('timecoinShortcut').onclick=()=>{
   if(!el('timecoinPanel').hidden){loadTimecoins();el('timecoinPanel').scrollIntoView({block:'start'});}
 };
 el('timecoinRefresh').onclick=loadTimecoins;
+el('referralCopy').onclick=async()=>{
+  const account=active, url=el('referralLink').value;
+  if(!account?.current()||!url)return;
+  try { await navigator.clipboard.writeText(url);
+    if(active===account)el('referralNotice').textContent='Lien copié !';
+  }catch{
+    if(active!==account)return;
+    el('referralLink').focus();el('referralLink').select();
+    el('referralNotice').textContent='Sélectionnez et copiez le lien.';
+  }
+};
+el('referralShare').onclick=async()=>{
+  const account=active, url=el('referralLink').value;
+  if(!account?.current()||!url||!navigator.share)return;
+  try { await navigator.share({title:'Chronova',text:'Rejoins-moi sur Chronova !',url}); }
+  catch(error){if(error?.name!=='AbortError'&&active===account)el('referralNotice').textContent='Copiez le lien pour le partager.';}
+};
 el('rewardsHeader').onclick=()=>{
   if(!active?.current()||active.admin)return;
   work.tab('settings');el('settingsAccount').open=true;el('premiumAccount').open=true;
@@ -488,7 +523,13 @@ el('authForm').onsubmit = async event => {
     let result;
     if (action === 'signup') {
       rememberEmailRoute();
-      result = await client.auth.signUp({ email, password, options: { emailRedirectTo: redirectTo } });
+      const referral = el('authReferral').value.trim().toLowerCase();
+      if(referral && !referralPattern.test(referral)){
+        notify('Vérifiez le code de parrainage ou laissez-le vide.');
+        return;
+      }
+      result = await client.auth.signUp({ email, password, options: { emailRedirectTo: redirectTo,
+        ...(referral ? {data:{chronova_referral:referral}} : {}) } });
     } else if (action === 'forgot') {
       rememberEmailRoute();
       result = await client.auth.resetPasswordForEmail(email, { redirectTo });
@@ -506,6 +547,10 @@ el('authForm').onsubmit = async event => {
       throw result.error;
     }
     el('authPassword').value = '';
+    if(action==='signup') {
+      el('authReferral').value='';
+      if(link.searchParams.has('ref')) { link.searchParams.delete('ref'); history.replaceState(null,'',link.href); }
+    }
     if (action === 'signup' && !result.data.session) {
       emailAction = email;
       authMode('login', 'Si l’inscription peut être confirmée, un lien vous a été envoyé par e-mail.');
@@ -558,7 +603,9 @@ client.auth.onAuthStateChange((event, session) => {
         const message = event === 'INITIAL_SESSION' && returnedFromEmail
           ? 'Si le lien a expiré, demandez un nouveau lien. Après confirmation, vous pouvez vous connecter.'
           : '';
-        authMode('login', message);
+        if(event==='INITIAL_SESSION' && !returnedFromEmail && referralPattern.test(initialReferral))
+          authMode('signup','Vous avez reçu une invitation Chronova.');
+        else authMode('login', message);
       }
     } else if (sessionStorage.getItem(recoveryKey)) {
       authMode('recovery');

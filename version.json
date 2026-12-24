@@ -3,6 +3,14 @@
   "history": [
     {
       "version": "1",
+      "title": "Parrainage TimeCoins",
+      "details": [
+        "Partagez votre lien personnel et gagnez 5 TimeCoins par nouveau membre confirmé.",
+        "Les points s’ajoutent au solde et restent indépendants des publicités récompensées."
+      ]
+    },
+    {
+      "version": "1",
       "title": "Mon contrat personnalisé",
       "details": [
         "Les nouveaux comptes démarrent avec des taux, heures, majorations et indemnités à zéro.",
@@ -264,5 +272,5 @@
       ]
     }
   ],
-  "build": "chronova-20261224-contrats-zero-v1"
+  "build": "chronova-20261224-parrainage-v1"
 }
