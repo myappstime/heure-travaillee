@@ -382,7 +382,7 @@ el('referralCopy').onclick=async()=>{
 el('referralShare').onclick=async()=>{
   const account=active, url=el('referralLink').value;
   if(!account?.current()||!url||!navigator.share)return;
-  try { await navigator.share({title:'Chronova',text:'Rejoins-moi sur Chronova !',url}); }
+  try { await navigator.share({title:'HeureUp',text:'Rejoins-moi sur HeureUp !',url}); }
   catch(error){if(error?.name!=='AbortError'&&active===account)el('referralNotice').textContent='Copiez le lien pour le partager.';}
 };
 el('rewardsHeader').onclick=()=>{
@@ -674,7 +674,7 @@ client.auth.onAuthStateChange((event, session) => {
           ? 'Si le lien a expiré, demandez un nouveau lien. Après confirmation, vous pouvez vous connecter.'
           : '';
         if(event==='INITIAL_SESSION' && !returnedFromEmail && referralPattern.test(initialReferral))
-          authMode('signup','Vous avez reçu une invitation Chronova.');
+          authMode('signup','Vous avez reçu une invitation HeureUp.');
         else authMode('login', message);
       }
     } else if (sessionStorage.getItem(recoveryKey)) {

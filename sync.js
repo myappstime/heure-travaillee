@@ -111,7 +111,7 @@ export function startSync(client, user, work, current) {
       button.type = 'button';
       button.className = 'alt';
       button.textContent = label;
-      button.onclick = () => current() && work.download(conflict[which], 'chronova-' + which + '.json');
+      button.onclick = () => current() && work.download(conflict[which], 'heureup-' + which + '.json');
       list.append(button, ' ');
     }
   }
@@ -331,7 +331,7 @@ export function startSync(client, user, work, current) {
       button.onclick = async () => {
         try {
           const data = await retrieve();
-          if (current()) work.download(data, 'chronova-sauvegarde.json');
+          if (current()) work.download(data, 'heureup-sauvegarde.json');
         } catch {
           status('Cette sauvegarde est temporairement indisponible.');
         }
@@ -402,7 +402,7 @@ export function startSync(client, user, work, current) {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
   };
-  el('failedSave').onclick = () => lastFailure && work.download(lastFailure, 'chronova-saisie.json');
+  el('failedSave').onclick = () => lastFailure && work.download(lastFailure, 'heureup-saisie.json');
   el('accountBackups').ontoggle = () => {
     if (el('accountBackups').open) listBackups().catch(() => status('Sauvegardes locales indisponibles.'));
   };
