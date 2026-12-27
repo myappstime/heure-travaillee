@@ -260,7 +260,7 @@ test('migration 1.6, synchronisation et comptes séparés sur profils iPhone et 
     start: '08:00', end: '16:00', pause: true, interventions: [{ name: 'Chantier historique',
       note: 'Copie privée', photos: [picture] }] } }, settings: { rate: 21 }, pause: true };
   await iphone.goto(url);
-  assert.equal(await iphone.title(), 'Chronova');
+  assert.equal(await iphone.title(), 'Chronova – Calculateur d’heures de travail');
   assert.equal(await iphone.locator('#accountGate h1').textContent(), 'Chronova');
   assert.equal(await iphone.locator('#accountGate .brand-slogan').textContent(), 'Ton temps, tes priorités, ta liberté.');
   await iphone.evaluate(value => localStorage.setItem('horabtp', value), JSON.stringify(legacy));
@@ -940,6 +940,7 @@ test('changement d’adresse : même session, données synchronisées et donnée
   const member = await device('Pixel 7');
   backend.premium.set(alice.id, { premium_until: new Date(Date.now()+86400000).toISOString(), confirmed_videos: 0 });
   await member.goto(oldUrl);
+  assert.equal(await member.locator('head link[rel="canonical"]').getAttribute('href'), 'https://myappstime.github.io/timepilot/');
   await login(member, alice);
   await member.locator('#day').fill('2026-12-10');
   await member.locator('#start').fill('08:00');
@@ -949,6 +950,7 @@ test('changement d’adresse : même session, données synchronisées et donnée
   await synchronized(member);
   await member.locator('#newAddressLink').click();
   await member.waitForURL(url);
+  assert.equal(await member.locator('head link[rel="canonical"]').getAttribute('href'), 'https://myappstime.github.io/timepilot/');
   await member.locator('#workApp').waitFor();
   await member.locator('#day').fill('2026-12-10');
   assert.equal(await member.locator('#end').inputValue(), '17:00');
