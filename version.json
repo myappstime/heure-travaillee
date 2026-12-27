@@ -3,6 +3,14 @@
   "history": [
     {
       "version": "1",
+      "title": "HeureUp : nouvelle identité",
+      "details": [
+        "Chronova devient HeureUp. Le nom change dans l’application, les exports, les relevés, les invitations et la vitrine publique.",
+        "Les mêmes adresses, comptes, données, abonnements, parrainages et réglages sont conservés. Le numéro de version publique reste 1."
+      ]
+    },
+    {
+      "version": "1",
       "title": "Statistiques de parrainage (administration)",
       "details": [
         "Tableau de bord des filleuls et des TimeCoins attribués, recherche et suivi membre par membre.",
@@ -280,5 +288,5 @@
       ]
     }
   ],
-  "build": "chronova-20261227-seo-v1"
+  "build": "heureup-20261227-brand-v1"
 }

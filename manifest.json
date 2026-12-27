@@ -1,6 +1,6 @@
 {
-  "name": "Chronova",
-  "short_name": "Chronova",
+  "name": "HeureUp",
+  "short_name": "HeureUp",
   "description": "Ton temps, tes priorités, ta liberté.",
   "start_url": "./index.html",
   "display": "standalone",
